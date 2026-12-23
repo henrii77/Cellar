@@ -1,0 +1,19 @@
+{
+    "keyboard": "jupyter",
+    "open_ipynb": true,
+    "command": [
+        "pyrefly",
+        "lsp"
+    ],
+    "selector": "text.cellar",
+    "priority_selector": "text.cellar source.python",
+    "auto_complete_selector": "text.cellar source.python - comment - string",
+    "schemes": [
+        "cellar"
+    ],
+    "disabled_capabilities": {
+        "documentFormattingProvider": true,
+        "documentRangeFormattingProvider": true,
+        "documentOnTypeFormattingProvider": true
+    }
+}

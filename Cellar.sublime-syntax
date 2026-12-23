@@ -1,0 +1,17 @@
+%YAML 1.2
+---
+name: Cellar Notebook
+scope: text.cellar
+hidden: true
+contexts:
+  main:
+    - match: '^# %% \[code\] c[0-9a-f]+\n'
+      scope: meta.cell-header.cellar
+      embed: scope:source.python
+      escape: '(?=^# %% \[(?:code|markdown|raw)\] c[0-9a-f]+$)'
+    - match: '^# %% \[markdown\] c[0-9a-f]+\n'
+      scope: meta.cell-header.cellar
+      embed: scope:text.html.markdown
+      escape: '(?=^# %% \[(?:code|markdown|raw)\] c[0-9a-f]+$)'
+    - match: '^# %% \[raw\] c[0-9a-f]+\n'
+      scope: meta.cell-header.cellar
