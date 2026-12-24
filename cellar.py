@@ -661,8 +661,9 @@ class Notebook:
                 ):
                     self.edit_markdown(key)
                     continue
-                region = R(start, end)
-                if (start, end) in folds or v.fold(region):
+                # Fold the leading newline too so the preview occupies the header row.
+                region = R(start - 1, end)
+                if (start - 1, end) in folds or v.fold(region):
                     previews[key] = fill_equations(
                         render_markdown(source, columns), columns, max(1, theme["width"] - 16),
                         equation,
@@ -676,7 +677,7 @@ class Notebook:
         width = max(1, self.metrics[0] - 1)
         rule = solid_image(width, 1, edge)
 
-        def block(pt, content, key, top=False, bottom=False):
+        def panel_phantom(pt, content, key, top=False, bottom=False, layout=sublime.LAYOUT_BLOCK):
             def click(href):
                 if href.lower().startswith(("https://", "http://")):
                     sublime.run_command("open_url", {"url": href})
@@ -700,20 +701,28 @@ class Notebook:
                     + "</div>"
                 )
             result.append(sublime.Phantom(
-                R(pt), "<body>" + CSS + panel + "</body>", sublime.LAYOUT_BLOCK, click
+                R(pt), "<body>" + CSS + panel + "</body>", layout, click
             ))
 
         for k, head, start, end in self.model.parts:
             cell = self.model.cells[k]
             code = cell["cell_type"] == "code"
-            if k in previews:
-                block(head, MARKDOWN_STYLE + '<div class="cellmd">' + previews[k] + "</div>", k)
+            markdown = cell["cell_type"] == "markdown"
             selected = k == self.active_cell and v.is_read_only()
             inline_marker = selected and not v.settings().get("gutter")
+            if k in previews:
+                # Reserve the border on inactive previews to keep wrapping stable.
+                color = self.marker_color if inline_marker else self.source_bg
+                preview = (
+                    f'<div style="padding-top:1rem;border-left:3px solid {color}">'
+                    f'<div class="cellmd" style="padding-left:{output_inset - 7}px">{previews[k]}</div></div>'
+                )
+                panel_phantom(head, MARKDOWN_STYLE + preview, k, layout=sublime.LAYOUT_INLINE)
             if inline_marker:
                 height = int(v.line_height())
-                mark = solid_image(3, height if code else max(4, int(height * 0.6)), self.marker_color)
-                result.append(sublime.Phantom(R(head), "<body>" + mark + "</body>", sublime.LAYOUT_INLINE))
+                mark = solid_image(3, height if code or markdown else max(4, int(height * 0.6)), self.marker_color)
+                if k not in previews:
+                    result.append(sublime.Phantom(R(head), "<body>" + mark + "</body>", sublime.LAYOUT_INLINE))
             elif selected:
                 # The scratch view's native change stripe covers every visual
                 # row, including soft wraps. Only the reference omits the cell.
@@ -723,16 +732,18 @@ class Notebook:
                     reference = v.substr(R(0, head)) + "\u2064" + v.substr(R(end + 1, v.size()))
                     v.set_reference_document(reference)
                     self.marker_state = state
-            if code:
-                # Replace part of the existing spacer so selecting a cell never moves code.
+            if code or markdown:
+                # Replace part of the existing spacer so selection never shifts the text.
                 spacer = pad
                 badge_width = self.metrics[0]
                 if inline_marker:
                     spacer = f'<body style="margin:0;padding-right:{inset + 1 - 3}px;">{mark}</body>'
                     result.append(sublime.Phantom(R(end + 1), "<body>" + mark + "</body>", sublime.LAYOUT_INLINE))
                     badge_width -= 12  # 3px stripe plus the inline phantom margins
-                for line in v.lines(R(start, end + 1)):
-                    result.append(sublime.Phantom(R(line.begin()), spacer, sublime.LAYOUT_INLINE))
+                if k not in previews:
+                    for line in v.lines(R(start, end + 1)):
+                        result.append(sublime.Phantom(R(line.begin()), spacer, sublime.LAYOUT_INLINE))
+            if code:
                 badge = execution_badge(
                     cell, badge_width, self.metrics[2],
                     self.running == k, k in self.queued, k in self.failed,
@@ -808,7 +819,7 @@ class Notebook:
                     content = f'<div style="padding-left:{output_inset}px">' + content + "</div>"
                 elif code and next_code:
                     content = '<div style="font-size:0.48rem">&nbsp;</div>'
-                block(end + 1, content, k, top=code, bottom=next_code)
+                panel_phantom(end + 1, content, k, top=code, bottom=next_code)
         for state in (self.table_anchors, self.table_images):
             for slot in state.keys() - tables:
                 del state[slot]
