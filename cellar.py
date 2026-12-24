@@ -623,6 +623,8 @@ class Notebook:
         if self.invalid:
             v.set_reference_document(self.body())
             self.marker_state = None
+            v.erase_phantoms("cellar.wrap")
+            self.wrap_state = None
             self.phantoms.update([])
             return
         result = []
@@ -704,6 +706,7 @@ class Notebook:
                 R(pt), "<body>" + CSS + panel + "</body>", layout, click
             ))
 
+        markdown_lines = []
         for k, head, start, end in self.model.parts:
             cell = self.model.cells[k]
             code = cell["cell_type"] == "code"
@@ -743,6 +746,8 @@ class Notebook:
                 if k not in previews:
                     for line in v.lines(R(start, end + 1)):
                         result.append(sublime.Phantom(R(line.begin()), spacer, sublime.LAYOUT_INLINE))
+                        if markdown and not line.empty():
+                            markdown_lines.append((line, spacer))
             if code:
                 badge = execution_badge(
                     cell, badge_width, self.metrics[2],
@@ -825,9 +830,39 @@ class Notebook:
                 del state[slot]
         self.cache = {key: self.cache[key] for key in self.visible_keys}
         self.phantoms.update(result)
+        state = (v.change_count(), metrics, self.active_cell, v.is_read_only(),
+                 self.source_bg, self.marker_color, tuple(v.folded_regions()), v.settings().get("gutter"))
+        if state != getattr(self, "wrap_state", None):
+            self.pad_markdown_wraps(markdown_lines, output_inset)
+            self.wrap_state = state
         if v.settings().get("cellar_command") and getattr(self, "align_pending", False):
             self.align_pending = False
             self.align_cell()
+
+    def pad_markdown_wraps(self, lines, padding):
+        v = self.view
+        v.erase_phantoms("cellar.wrap")
+        width, height, _ = self.metrics
+        if width <= padding * 2 or height <= 0:
+            return
+        for line, spacer in lines:
+            point = line.begin()
+            y = v.text_to_layout(point)[1] + height
+            # Each spacer can move subsequent wraps, so measure one row at a time.
+            while y <= v.text_to_layout(line.end())[1]:
+                start = v.layout_to_text((0, y + height / 2))
+                if not point < start < line.end():
+                    break
+                point = start
+                # The wrap point also belongs to the preceding row. Fill its
+                # remaining space so Sublime places the spacer on the next row.
+                x, previous_y = v.text_to_layout(start)
+                remaining = width - x
+                if previous_y < y and remaining >= padding:
+                    gap = solid_image(int(remaining) - 11, 1, self.source_bg)
+                    v.add_phantom("cellar.wrap", R(start), "<body>" + gap + "</body>", sublime.LAYOUT_INLINE)
+                v.add_phantom("cellar.wrap", R(start), spacer, sublime.LAYOUT_INLINE)
+                y += height
 
     def copy(self, key, i):
         outputs = self.model.cells[key].get("outputs", [])
@@ -1558,6 +1593,7 @@ def refresh_layout():
 def plugin_unloaded():
     for d in list(BOOKS.values()):
         if d.view.is_valid():
+            d.view.erase_phantoms("cellar.wrap")
             d.view.reset_reference_document()
             d.marker_state = None
             d.backup()
