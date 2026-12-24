@@ -263,11 +263,12 @@ def code_scheme(name, source, bg, stripe):
         line_highlight=blend(bg, source, 0.45),
         line_diff_added=stripe,
         line_diff_modified=stripe,
-        fold_marker=source,
+        fold_marker=bg,
     )
     scheme["rules"].append(
         dict(scope="text.cellar source.python, meta.cell-code.cellar", background=source)
     )
+    scheme["rules"].append(dict(scope="meta.cell-markdown.cellar", background=bg))
     return scheme
 
 
@@ -715,16 +716,19 @@ class Notebook:
             inline_marker = selected and not v.settings().get("gutter")
             if k in previews:
                 # Reserve the border on inactive previews to keep wrapping stable.
-                color = self.marker_color if inline_marker else self.source_bg
+                color = self.marker_color if inline_marker else self.canvas
+                # Use the empty footer row so the folded source cannot narrow the preview.
+                fill = solid_image(max(1, width - 13 - round(v.em_width())), 1, self.canvas)
                 preview = (
-                    f'<div style="padding-top:1rem;border-left:3px solid {color}">'
-                    f'<div class="cellmd" style="padding-left:{output_inset - 7}px">{previews[k]}</div></div>'
+                    f'<div style="padding-bottom:1rem;background-color:{self.canvas};border-left:3px solid {color}">'
+                    f'<div class="cellmd" style="padding-left:{output_inset - 7}px">{previews[k]}</div>'
+                    f'<div style="font-size:1px">{fill}</div></div>'
                 )
-                panel_phantom(head, MARKDOWN_STYLE + preview, k, layout=sublime.LAYOUT_INLINE)
+                panel_phantom(end + 1, MARKDOWN_STYLE + preview, k, layout=sublime.LAYOUT_INLINE)
             if inline_marker:
                 height = int(v.line_height())
                 mark = solid_image(3, height if code or markdown else max(4, int(height * 0.6)), self.marker_color)
-                if k not in previews:
+                if not markdown:
                     result.append(sublime.Phantom(R(head), "<body>" + mark + "</body>", sublime.LAYOUT_INLINE))
             elif selected:
                 # The scratch view's native change stripe covers every visual
@@ -741,8 +745,13 @@ class Notebook:
                 badge_width = self.metrics[0]
                 if inline_marker:
                     spacer = f'<body style="margin:0;padding-right:{inset + 1 - 3}px;">{mark}</body>'
-                    result.append(sublime.Phantom(R(end + 1), "<body>" + mark + "</body>", sublime.LAYOUT_INLINE))
-                    badge_width -= 12  # 3px stripe plus the inline phantom margins
+                    if code:
+                        result.append(sublime.Phantom(R(end + 1), "<body>" + mark + "</body>", sublime.LAYOUT_INLINE))
+                        badge_width -= 12  # 3px stripe plus the inline phantom margins
+                if markdown:
+                    result.append(sublime.Phantom(R(head), spacer, sublime.LAYOUT_INLINE))
+                    if k not in previews:
+                        result.append(sublime.Phantom(R(end + 1), spacer, sublime.LAYOUT_INLINE))
                 if k not in previews:
                     for line in v.lines(R(start, end + 1)):
                         result.append(sublime.Phantom(R(line.begin()), spacer, sublime.LAYOUT_INLINE))
@@ -831,7 +840,7 @@ class Notebook:
         self.cache = {key: self.cache[key] for key in self.visible_keys}
         self.phantoms.update(result)
         state = (v.change_count(), metrics, self.active_cell, v.is_read_only(),
-                 self.source_bg, self.marker_color, tuple(v.folded_regions()), v.settings().get("gutter"))
+                 self.canvas, self.marker_color, tuple(v.folded_regions()), v.settings().get("gutter"))
         if state != getattr(self, "wrap_state", None):
             self.pad_markdown_wraps(markdown_lines, output_inset)
             self.wrap_state = state
@@ -859,7 +868,7 @@ class Notebook:
                 x, previous_y = v.text_to_layout(start)
                 remaining = width - x
                 if previous_y < y and remaining >= padding:
-                    gap = solid_image(int(remaining) - 11, 1, self.source_bg)
+                    gap = solid_image(int(remaining) - 11, 1, self.canvas)
                     v.add_phantom("cellar.wrap", R(start), "<body>" + gap + "</body>", sublime.LAYOUT_INLINE)
                 v.add_phantom("cellar.wrap", R(start), spacer, sublime.LAYOUT_INLINE)
                 y += height

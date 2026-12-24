@@ -10,6 +10,7 @@ contexts:
       embed: scope:source.python
       escape: '(?=^[\x{2061}-\x{2063}]$)'
     - match: '^\x{2062}\n'
+      scope: meta.cell-markdown.cellar
       embed: scope:text.html.markdown
       embed_scope: meta.cell-markdown.cellar
       escape: '(?=^[\x{2061}-\x{2063}]$)'
