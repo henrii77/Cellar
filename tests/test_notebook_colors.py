@@ -19,8 +19,9 @@ class NotebookColors(unittest.TestCase):
                     self.assertGreater(luminance(source), luminance(canvas))
                 else:
                     self.assertLess(luminance(source), luminance(canvas))
-                low, high = sorted((luminance(canvas), luminance(stripe)))
-                self.assertGreaterEqual((high + 0.05) / (low + 0.05), 3)
+                for surface in (source, canvas):
+                    low, high = sorted((luminance(surface), luminance(stripe)))
+                    self.assertGreaterEqual((high + 0.05) / (low + 0.05), 3)
 
     def test_readable_theme_accent_is_preserved(self):
         colors = dict(background="#202020", foreground="#cccccc", accent="#ffbb00")

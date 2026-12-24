@@ -256,7 +256,8 @@ def code_scheme(name, source, bg, stripe):
     scheme["globals"].update(
         # Inline spacers and the execution prompt inherit the view background.
         background=source,
-        gutter=blend(source, bg, 0.6),
+        # Match the narrow editor margin left of block phantoms.
+        gutter=source,
         line_highlight=blend(bg, source, 0.45),
         line_diff_added=stripe,
         line_diff_modified=stripe,
