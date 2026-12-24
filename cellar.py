@@ -709,9 +709,10 @@ class Notebook:
             if k in previews:
                 block(head, MARKDOWN_STYLE + '<div class="cellmd">' + previews[k] + "</div>", k)
             selected = k == self.active_cell and v.is_read_only()
-            if selected and not v.settings().get("gutter"):
-                # Use the existing header row so selection never shifts the source.
-                mark = solid_image(3, max(4, int(v.line_height() * 0.6)), self.marker_color)
+            inline_marker = selected and not v.settings().get("gutter")
+            if inline_marker:
+                height = int(v.line_height())
+                mark = solid_image(3, height if code else max(4, int(height * 0.6)), self.marker_color)
                 result.append(sublime.Phantom(R(head), "<body>" + mark + "</body>", sublime.LAYOUT_INLINE))
             elif selected:
                 # The scratch view's native change stripe covers every visual
@@ -723,10 +724,17 @@ class Notebook:
                     v.set_reference_document(reference)
                     self.marker_state = state
             if code:
+                # Replace part of the existing spacer so selecting a cell never moves code.
+                spacer = pad
+                badge_width = self.metrics[0]
+                if inline_marker:
+                    spacer = f'<body style="margin:0;padding-right:{inset + 1 - 3}px;">{mark}</body>'
+                    result.append(sublime.Phantom(R(end + 1), "<body>" + mark + "</body>", sublime.LAYOUT_INLINE))
+                    badge_width -= 12  # 3px stripe plus the inline phantom margins
                 for line in v.lines(R(start, end + 1)):
-                    result.append(sublime.Phantom(R(line.begin()), pad, sublime.LAYOUT_INLINE))
+                    result.append(sublime.Phantom(R(line.begin()), spacer, sublime.LAYOUT_INLINE))
                 badge = execution_badge(
-                    cell, self.metrics[0], self.metrics[2],
+                    cell, badge_width, self.metrics[2],
                     self.running == k, k in self.queued, k in self.failed,
                 )
                 result.append(sublime.Phantom(R(end + 1), badge, sublime.LAYOUT_INLINE))
