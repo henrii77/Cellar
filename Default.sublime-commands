@@ -1,4 +1,6 @@
 [
+    {"caption": "Cellar: Settings", "command": "edit_settings", "args": {"base_file": "${packages}/Cellar/Cellar.sublime-settings", "default": "{\n\t$0\n}\n"}},
+    {"caption": "Cellar: Key Bindings", "command": "edit_settings", "args": {"base_file": "${packages}/Cellar/Default.sublime-keymap", "user_file": "${packages}/User/Default ($platform).sublime-keymap", "default": "[\n\t$0\n]\n"}},
     {"caption": "Cellar: Open Notebook…", "command": "cellar_open", "args": {}},
     {"caption": "Cellar: New Notebook", "command": "cellar_open", "args": {"new": true}},
     {"caption": "Cellar: Recover Draft…", "command": "cellar_open", "args": {"recover": true}},

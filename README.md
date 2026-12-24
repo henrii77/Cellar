@@ -8,16 +8,12 @@ Edit and run Jupyter notebooks in Sublime Text. Cellar supports local Python ker
 
 Cellar has been tested on macOS with Sublime Text 4 build 4215 and its Python 3.14 plugin host. Install Python 3 on your PATH and either `uv` or Python 3.10+ with `pip` and `venv`.
 
-1. In Sublime Text, open **Preferences → Browse Packages**.
-2. Clone this repository into that directory. Keep the folder name `Cellar`. On macOS, run these commands in Terminal.
+**Install with Package Control**
 
-   ```sh
-   cd "$HOME/Library/Application Support/Sublime Text/Packages"
-   git clone https://github.com/henrii77/Cellar.git Cellar
-   ```
-
-3. Open an `.ipynb` file or try [Cellar Demo.ipynb](examples/Cellar%20Demo.ipynb).
-4. Choose **Set Up** when prompted. Cellar downloads its dependencies into a private environment and leaves your project environments unchanged.
+1. Open the Command Palette (`⌘⇧P` on macOS) and choose **Package Control: Install Package**. If Package Control is missing, choose **Tools → Install Package Control** first.
+2. Search for **Cellar** and select it. If it isn't listed yet, run **Package Control: Add Repository**, enter `https://github.com/henrii77/Cellar`, then repeat **Install Package**.
+3. Open an `.ipynb` file or choose **Cellar: New Notebook**. To try the included example, open **Preferences → Browse Packages** and select [Cellar Demo.ipynb](examples/Cellar%20Demo.ipynb) in `Cellar/examples`.
+4. Choose **Set Up** when prompted. Cellar downloads Jupyter, pandas, Matplotlib and its other dependencies into a private environment. Your project environments stay unchanged.
 
 Saved outputs appear when you open a notebook. To run the code yourself, [choose a kernel](#kernel).
 
@@ -27,6 +23,8 @@ Open **Tools → Command Palette** (`⌘⇧P` on macOS) and type `Cellar`. Each 
 
 | Command | What it does |
 | --- | --- |
+| Settings | Edit Cellar preferences alongside the defaults. |
+| Key Bindings | View Cellar shortcuts alongside your own key bindings. |
 | New Notebook | Create a blank notebook. |
 | Open Notebook… | Choose an existing notebook. |
 | Recover Draft… | Reopen an unsaved draft stored on this computer. |
@@ -133,7 +131,14 @@ Cells share variables until you restart, switch or shut down the kernel. Closing
 
 ## Development
 
-Work in the `Packages/Cellar` checkout created during installation. Save open notebooks before reloading the plugin. To check a UI change, restart Sublime Text, reopen the demo and try running, editing and saving a copy.
+For development, use a Git checkout in place of the Package Control installation. If you installed Cellar through Package Control, remove it with **Package Control: Remove Package** first. Open **Preferences → Browse Packages** and clone the repository there as `Cellar`. On macOS, run the following in Terminal.
+
+```sh
+cd "$HOME/Library/Application Support/Sublime Text/Packages"
+git clone https://github.com/henrii77/Cellar.git Cellar
+```
+
+Open a notebook and choose **Set Up** if prompted. Save open notebooks before reloading the plugin. To check a UI change, restart Sublime Text, reopen the demo and try running, editing and saving a copy.
 
 | Files | Responsibility |
 | --- | --- |
