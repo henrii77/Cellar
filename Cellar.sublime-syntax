@@ -6,6 +6,7 @@ hidden: true
 contexts:
   main:
     - match: '^\x{2063}\n'
+      scope: meta.cell-code.cellar
       embed: scope:source.python
       escape: '(?=^[\x{2061}-\x{2063}]$)'
     - match: '^\x{2062}\n'
