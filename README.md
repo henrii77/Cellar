@@ -13,7 +13,7 @@ cd "$HOME/Library/Application Support/Sublime Text/Packages"
 git clone https://github.com/henrii77/Cellar.git Cellar
 ```
 
-Keep the package folder named `Cellar`. On first use, approve Set Up to download dependencies. The plugin stores the helper environment, logs and recovery drafts in the Cellar directory beside Packages. Notebook cells, output panels, tables, and the active-cell stripe follow Sublime’s selected color scheme, including automatic light and dark switching. Cellar generates hidden edit and navigation variants inside the package and leaves your original scheme and preferences untouched.
+Keep the package folder named `Cellar`. On first use, approve Set Up to download dependencies. The plugin stores the helper environment, logs and recovery drafts in the Cellar directory beside Packages. Notebook cells, output panels, tables, and the active-cell marker follow Sublime’s selected color scheme, including automatic light and dark switching. Set `"notebook_gutter": true` in Cellar settings and reopen the notebook to use a full-height gutter stripe instead of the compact header marker. Cellar generates hidden edit and navigation variants inside the package and leaves your original scheme and preferences untouched.
 
 ## Try it
 

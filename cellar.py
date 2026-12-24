@@ -207,6 +207,7 @@ def refresh_scheme(doc):
         name = doc.scheme_key[2] or ""
     style = view.style()
     doc.source_bg = doc.canvas = style["background"]
+    doc.marker_color = style["foreground"]
     doc.scheme_files = ()
     doc.table_images.clear()
     try:
@@ -215,6 +216,7 @@ def refresh_scheme(doc):
         if scheme:
             doc.scheme_files = write_schemes(scheme, name)
             doc.source_bg, doc.canvas = source, canvas
+            doc.marker_color = stripe
             apply_scheme(view)
             # New resources may take a moment to enter Sublime's package index.
             if settings.get("color_scheme") not in doc.scheme_files:
@@ -256,8 +258,8 @@ def code_scheme(name, source, bg, stripe):
     scheme["globals"].update(
         # Inline spacers and the execution prompt inherit the view background.
         background=source,
-        # Match the narrow editor margin left of block phantoms.
-        gutter=source,
+        # Match the output panels and gaps between cells.
+        gutter=bg,
         line_highlight=blend(bg, source, 0.45),
         line_diff_added=stripe,
         line_diff_modified=stripe,
@@ -376,9 +378,9 @@ class Notebook:
 
     def notebook_gutter(self):
         self.view.settings().set("line_numbers", False)
-        self.view.settings().set("gutter", True)
-        # Reserve the change stripe in both modes so the gutter width stays fixed.
-        self.view.settings().set("mini_diff", pref("keyboard") == "jupyter")
+        gutter = pref("notebook_gutter", False)
+        self.view.settings().set("gutter", gutter)
+        self.view.settings().set("mini_diff", gutter and pref("keyboard") == "jupyter")
         self.view.settings().set("fold_buttons", False)
         self.view.settings().set("margin", 0)
 
@@ -706,7 +708,12 @@ class Notebook:
             code = cell["cell_type"] == "code"
             if k in previews:
                 block(head, MARKDOWN_STYLE + '<div class="cellmd">' + previews[k] + "</div>", k)
-            if k == self.active_cell and v.is_read_only():
+            selected = k == self.active_cell and v.is_read_only()
+            if selected and not v.settings().get("gutter"):
+                # Use the existing header row so selection never shifts the source.
+                mark = solid_image(3, max(4, int(v.line_height() * 0.6)), self.marker_color)
+                result.append(sublime.Phantom(R(head), "<body>" + mark + "</body>", sublime.LAYOUT_INLINE))
+            elif selected:
                 # The scratch view's native change stripe covers every visual
                 # row, including soft wraps. Only the reference omits the cell.
                 state = (k, v.change_count())
