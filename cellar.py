@@ -15,7 +15,11 @@ from pathlib import Path
 import sublime
 import sublime_plugin
 
-from .model import HEADER, Model, blank, text
+from .markdown_preview import STYLE as MARKDOWN_STYLE, fill_equations, render_markdown
+from .notebook_colors import blend, legacy_layers, palette
+from .table_layout import page_controls, table_preview
+from .text_layout import wrap_text
+from .model import Model, blank, text
 
 ROOT = Path(__file__).parent
 HOME = ROOT.parent.parent / "Cellar"
@@ -163,17 +167,16 @@ def link(action, label):
     return '<a href="' + esc(action) + '">' + esc(label) + "</a>"
 
 
-def short(s):
-    return esc(ANSI.sub("", s[:6000])) + ("…" if len(s) > 6000 else "")
+def short(s, columns):
+    return wrap_text(ANSI.sub("", s[:6000]) + ("…" if len(s) > 6000 else ""), columns)
 
 
 CSS = """<style>
 body{margin:0;padding:0;color:var(--foreground)}
 a{color:var(--bluish);text-decoration:none}
 b{color:var(--greenish)}
-div.result{padding:0.5rem 0;margin:0 0 0 4px;padding-left:0.5rem}
+div.result{padding:0.5rem 0;margin:0}
 div.error{border-left:2px solid var(--redish)}
-h1{font-size:1.25rem;margin:0.1rem 0} h2{font-size:1.15rem;margin:0.1rem 0} p{margin:0.35rem 0}
 pre{margin:0;font-family:monospace}
 </style>"""
 
@@ -183,54 +186,120 @@ import struct
 import zlib
 
 
-def code_background(view):
-    bg = view.style().get("background", "#2c2e34")[:7]
-    rgb = [int(bg[i : i + 2], 16) for i in (1, 3, 5)]
-    dark = "#" + "".join("%02x" % int(x * 0.77) for x in rgb)
-    return dark
-
-
-def code_scheme(view, dark):
-    name = os.path.basename(view.settings().get("color_scheme", ""))
-    if not name.endswith(".sublime-color-scheme"):
-        return
-    scheme = dict(name="Cellar Notebook", variables={}, globals={}, rules=[])
-    for path in sublime.find_resources(name):
-        layer = sublime.decode_value(sublime.load_resource(path))
-        for key in ("variables", "globals"):
-            scheme[key].update(layer.get(key, {}))
-        scheme["rules"].extend(layer.get("rules", []))
-    if not scheme["rules"]:
-        return
-    bg = view.style()["background"]
-    scheme["globals"]["background"] = dark
-    scheme["rules"].append(dict(scope="text.cellar", background=bg))
-    scheme["rules"].append(dict(scope="text.cellar source.python", background=dark))
-    scheme["rules"].append(
-        dict(scope="text.cellar meta.cell-header.cellar", foreground=bg, background=bg)
+def scheme_key(view):
+    prefs = sublime.load_settings("Preferences.sublime-settings")
+    mode = sublime.ui_info().get("system", {}).get("style", "dark")
+    return (
+        prefs.get("color_scheme"),
+        mode,
+        view.settings().get(mode + "_color_scheme"),
     )
-    write_schemes(scheme)
-    sublime.set_timeout(lambda: apply_scheme(view), 500)
 
 
-def write_schemes(scheme):
+def refresh_scheme(doc):
+    view = doc.view
+    settings = view.settings()
+    doc.scheme_key = scheme_key(view)
+    # Remove only our override to read the inherited scheme, including project settings.
+    if settings.get("color_scheme", "").startswith("Packages/Cellar/"):
+        settings.erase("color_scheme")
+    name = settings.get("color_scheme", "")
+    if name == "auto":
+        name = doc.scheme_key[2] or ""
+    style = view.style()
+    doc.source_bg = doc.canvas = style["background"]
+    doc.scheme_files = ()
+    doc.table_images.clear()
+    try:
+        source, canvas, stripe = palette(style)
+        scheme = code_scheme(name, source, canvas, stripe)
+        if scheme:
+            doc.scheme_files = write_schemes(scheme, name)
+            doc.source_bg, doc.canvas = source, canvas
+            apply_scheme(view)
+            # New resources may take a moment to enter Sublime's package index.
+            if settings.get("color_scheme") not in doc.scheme_files:
+                original = settings.get("color_scheme")
+
+                def ready():
+                    if view.is_valid() and settings.get("color_scheme") == original:
+                        apply_scheme(view)
+                        doc.schedule()
+
+                sublime.set_timeout(ready, 350)
+    except Exception as e:
+        print("Cellar theme:", e)
+
+
+def code_scheme(name, source, bg, stripe):
+    scheme = dict(name="Cellar Notebook", variables={}, globals={}, rules=[])
+    if name.endswith(".tmTheme"):
+        path = name if "/" in name else sublime.find_resources(name)[-1]
+        layers = legacy_layers(sublime.load_binary_resource(path))
+        scheme["globals"].update(layers[0]["settings"])
+        for layer in layers[1:]:
+            if layer.get("scope"):
+                rule = dict(layer["settings"], scope=layer["scope"])
+                if "fontStyle" in rule:
+                    rule["font_style"] = rule.pop("fontStyle")
+                scheme["rules"].append(rule)
+    elif name.endswith(".sublime-color-scheme"):
+        resources = sublime.find_resources(os.path.basename(name))
+        if not resources:
+            return
+        for path in resources:
+            layer = sublime.decode_value(sublime.load_resource(path))
+            for key in ("variables", "globals"):
+                scheme[key].update(layer.get(key, {}))
+            scheme["rules"].extend(layer.get("rules", []))
+    else:
+        return
+    scheme["globals"].update(
+        background=source,
+        gutter=bg,
+        line_highlight=blend(bg, source, 0.45),
+        line_diff_added=stripe,
+        line_diff_modified=stripe,
+        fold_marker=source,
+    )
+    scheme["rules"].append(dict(scope="text.cellar", background=bg))
+    scheme["rules"].append(
+        dict(
+            scope="text.cellar source.python, text.cellar meta.cell-markdown.cellar",
+            background=source,
+        )
+    )
+    return scheme
+
+
+def write_schemes(scheme, base):
+    # Different windows can have different project color schemes.
+    suffix = hashlib.sha256(base.encode()).hexdigest()[:12]
+    paths = []
     for name in ("CellarLocal", "CellarNavigation"):
         if name == "CellarNavigation":
             scheme["globals"].update(
-                caret="#00000000", block_caret="#00000000", block_caret_border="#00000000"
+                line_highlight=scheme["globals"]["gutter"],
+                caret="#00000000",
+                block_caret="#00000000",
+                block_caret_border="#00000000",
             )
-        dest = ROOT / (name + ".sublime-color-scheme")
+        dest = ROOT / f"{name}-{suffix}.hidden-color-scheme"
+        paths.append("Packages/Cellar/" + dest.name)
         data = json.dumps(scheme)
         if not dest.exists() or dest.read_text() != data:
             dest.write_text(data)
+    return tuple(paths)
 
 
 def apply_scheme(view):
     if not view.is_valid():
         return
-    name = "CellarNavigation" if view.settings().get("cellar_command") else "CellarLocal"
-    if (ROOT / (name + ".sublime-color-scheme")).exists():
-        view.settings().set("color_scheme", "Packages/Cellar/" + name + ".sublime-color-scheme")
+    doc = BOOKS.get(view.id())
+    if doc and doc.scheme_files:
+        path = doc.scheme_files[bool(view.settings().get("cellar_command"))]
+        if sublime.find_resources(os.path.basename(path)):
+            view.settings().set("color_scheme", path)
 
 
 @functools.lru_cache(maxsize=512)
@@ -252,6 +321,30 @@ def solid_image(width, height, fill):
     )
 
 
+def execution_badge(cell, width, em, running=False, queued=False, failed=False):
+    count = cell.get("execution_count")
+    outputs = cell.get("outputs", [])
+    number = str(count) if isinstance(count, int) else "–"
+    color = "color(var(--foreground) alpha(0.62))"
+    if running:
+        label, color = "[*] Running", "var(--bluish)"
+    elif queued:
+        label = "[…] Queued"
+    elif failed or any(out.get("output_type") == "error" for out in outputs):
+        label, color = f"[{number}] ✕", "var(--redish)"
+    elif count is not None:
+        label, color = f"[{number}] ✓", "var(--greenish)"
+    elif outputs:
+        label = "[–] Saved output"
+    else:
+        label = "[&nbsp;]"
+    # Inline minihtml sizes to its contents. Reserve room for the label
+    # and Sublime's inline margins at the right of the spacer row.
+    chars = len(html.unescape(label))
+    left = max(0, int(width - em * (2.5 + chars * 0.78)))
+    return f'<body style="margin:0;padding:0 0 0 {left}px;font-size:0.78rem;color:{color}">{label}</body>'
+
+
 class Notebook:
     def __init__(self, view, book, path, digest):
         self.view = view
@@ -261,11 +354,16 @@ class Notebook:
         self.worker = Worker(self)
         self.phantoms = sublime.PhantomSet(view, "cellar")
         self.cache = {}
+        self.markdown_previews = {}
+        self.table_anchors = {}
+        self.table_images = {}
         self.display = {}
         self.choice = None
         self.state = "Stopped"
         self.busy = 0
         self.running = None
+        self.queued = set()
+        self.failed = set()
         self.pending = None
         self.revision = 0
         self.saved = 0 if path else -1
@@ -273,7 +371,6 @@ class Notebook:
         self.closing = False
         self.invalid = ""
         self.structural = set()
-        self.layouts = set()
         self.known = set(self.model.keys())
         self.redraw = False
         self.recovery = HOME / "recovery" / (uuid.uuid4().hex + ".json")
@@ -282,7 +379,11 @@ class Notebook:
 
     def notebook_gutter(self):
         self.view.settings().set("line_numbers", False)
-        self.view.settings().set("gutter", False)
+        self.view.settings().set("gutter", True)
+        # Reserve the change stripe in both modes so the gutter width stays fixed.
+        self.view.settings().set("mini_diff", pref("keyboard") == "jupyter")
+        self.view.settings().set("fold_buttons", False)
+        self.view.settings().set("margin", 0)
 
     def set_notebook_path(self):
         settings = self.view.settings()
@@ -302,15 +403,11 @@ class Notebook:
         v.settings().set("cellar", True)
         v.settings().set("translate_tabs_to_spaces", True)
         v.settings().set("tab_size", 4)
-        v.settings().set("word_wrap", False)
+        v.settings().set("word_wrap", True)
+        v.settings().set("wrap_width", 0)
         self.set_notebook_path()
         v.assign_syntax("Packages/Cellar/Cellar.sublime-syntax")
-        self.canvas = v.style()["background"]
-        self.dark = code_background(v)
-        try:
-            code_scheme(v, self.dark)
-        except Exception as e:
-            print("Cellar theme:", e)
+        refresh_scheme(self)
         v.settings().set("highlight_line", False)
         v.settings().set("line_padding_top", 0)
         v.settings().set("line_padding_bottom", 0)
@@ -318,17 +415,13 @@ class Notebook:
             v.run_command("cellar_mode", dict(nav=True))
         self.replace(self.model.keys(), self.model.keys()[0])
         v.clear_undo_stack()
-        self.render_markdown()
         self.draw()
 
     def replace(self, keys, target):
-        self.layouts.add(tuple(keys))
-        previews = [k for k in keys if self.markdown_fold(k) is not None]
         v = self.view
         viewport = v.viewport_position()
         old = self.model.parts if v.size() else []
         body = self.model.compose(keys)
-        self.model.read(body)
         new = self.model.parts
 
         # Keep unchanged cells, their folds and output anchors in the buffer.
@@ -356,12 +449,11 @@ class Notebook:
                 v.unfold(R(left, right))
             v.run_command("cellar_replace", dict(body=body[begin:end], start=left, stop=right))
             self.focus(target, scroll=False)
-            for preview in previews:
-                if self.markdown_fold(preview) is None:
-                    self.render_markdown(preview)
         finally:
             self.muting = False
             v.set_read_only(readonly)
+        if not readonly and v.settings().get("mini_diff"):
+            self.clear_marker(body)
 
         # Refresh decorations before measuring the new cell or scrolling.
         self.align_pending = False
@@ -410,14 +502,25 @@ class Notebook:
     def sync(self):
         try:
             body = self.body()
-            if tuple(m.group(2) for m in HEADER.finditer(body)) not in self.layouts:
-                raise ValueError("Cell header changed. Undo the edit and use the cell controls.")
-            self.model.read(body)
+            if not self.view.is_read_only() and self.view.settings().get("mini_diff"):
+                self.clear_marker(body)
+            spans = (
+                (r.begin(), r.end(), key)
+                for key in self.model.cells
+                for r in self.view.get_regions("cellar.cell." + key)
+            )
+            self.model.read(body, spans)
             self.invalid = ""
             return True
         except ValueError as e:
             self.invalid = str(e)
             return False
+
+    def clear_marker(self, body=None):
+        # Programmatic revert_hunk bypasses command listeners. Never leave a
+        # synthetic diff in a writable editor.
+        self.view.set_reference_document(self.body() if body is None else body)
+        self.marker_state = None
 
     def modified(self):
         if self.muting:
@@ -478,6 +581,40 @@ class Notebook:
             self.worker.send(op, key=key, **kw)
         return self.cache[key] or {}
 
+    def edit_markdown(self, key):
+        if key not in self.markdown_previews:
+            return
+        self.markdown_previews.pop(key)
+        for k, _, start, end in self.model.parts:
+            if k == key:
+                self.view.unfold(R(start, end))
+                if self.view.is_read_only() and self.current() == key:
+                    self.focus(key, scroll=False)
+                break
+        self.schedule()
+
+    def preview_markdown(self, key):
+        source = text(self.model.cells[key]["source"])
+        if not source.strip():
+            return
+        try:
+            markup = render_markdown(source, self.preview_columns())
+        except ImportError:
+            sublime.status_message("Cellar • Install mdpopups with Package Control to preview Markdown")
+            return
+        except Exception as exc:
+            sublime.status_message("Cellar • Markdown preview unavailable: " + str(exc))
+            return
+        if markup.strip():
+            self.markdown_previews[key] = source
+            if self.current() == key:
+                self.focus(key, scroll=False)
+                self.align_pending = True
+            self.schedule()
+
+    def preview_columns(self):
+        return max(1, int((self.view.viewport_extent()[0] - 32) / max(1, self.view.em_width())) - 2)
+
     def draw(self):
         self.redraw = False
         v = self.view
@@ -485,58 +622,77 @@ class Notebook:
             return
         self.status()
         if self.invalid:
+            v.set_reference_document(self.body())
+            self.marker_state = None
             self.phantoms.update([])
             return
         result = []
         self.visible_keys = set()
+        tables = set()
         style = v.style()
         theme = dict(foreground=style["foreground"], background=self.canvas)
-        # Sublime reserves a quarter rem on each side of an inline phantom.
-        # Offset the outer half only, keeping the inner gap before the text.
-        margin = -int(v.settings().get("font_size", 18) / 4) - 1
-        if v.settings().get("margin") != margin:
-            v.settings().set("margin", margin)
-        self.metrics = (int(v.viewport_extent()[0]), v.line_height(), v.em_width())
         self.active_cell = self.current()
-        theme["width"] = max(240, int(v.viewport_extent()[0] or 960) - 32)
+        metrics = (int(v.viewport_extent()[0]), v.line_height(), v.em_width())
+        if metrics != getattr(self, "metrics", None):
+            # Automatic wrapping reserves a strip for the overlay scrollbar.
+            # Match the phantom width in fractional columns, leaving room for the caret.
+            width, _, em = metrics
+            if width > 1 and em > 0:
+                v.settings().set("wrap_width", (width - 1.1) / em)
+            self.metrics = metrics
+        theme["width"] = max(1, self.metrics[0] - 32)
+        columns = self.preview_columns()
+        previews = {}
+        if self.markdown_previews:
+            def equation(formula, block):
+                size = round(v.em_width() * (1.5 if block else 1.25))
+                return self.preview("render", output={}, equation=formula,
+                                    size=size, color=style["foreground"][:7])
 
-        def marker(pt, key, background):
-            # Keep the same gutter width when selection moves between cells.
-            fill = "#309bd6" if self.active_cell == key else background
-            img = solid_image(4, int(v.line_height()), fill)
-            result.append(
-                sublime.Phantom(
-                    R(pt),
-                    '<body style="padding:0;margin:0">' + img + "</body>",
-                    sublime.LAYOUT_INLINE,
-                )
-            )
+            folds = {(r.begin(), r.end()) for r in v.folded_regions()}
+            for key, _, start, end in self.model.parts:
+                if key not in self.markdown_previews:
+                    continue
+                source = text(self.model.cells[key]["source"])
+                if source != self.markdown_previews[key] or (
+                    key == self.active_cell and not v.is_read_only()
+                ):
+                    self.edit_markdown(key)
+                    continue
+                region = R(start, end)
+                if (start, end) in folds or v.fold(region):
+                    previews[key] = fill_equations(
+                        render_markdown(source, columns), columns, max(1, theme["width"] - 16),
+                        equation,
+                    )
+            self.markdown_previews = {k: self.markdown_previews[k] for k in previews}
 
         def block(pt, content, key, divider=None):
             def click(href):
-                if href.startswith("copy-"):
+                if href.lower().startswith(("https://", "http://")):
+                    sublime.run_command("open_url", {"url": href})
+                elif href.startswith("copy-"):
                     self.copy(key, int(href[5:]))
+                elif href.startswith("columns-"):
+                    _, index, anchor = href.split("-")
+                    self.table_anchors[key, int(index)] = int(anchor)
+                    self.schedule()
 
             # Use the same rule above and below code, independent of output count.
-            tone = self.canvas
-            if divider:
-                tone = "#" + "".join(
-                    "%02x"
-                    % round(
-                        int(self.canvas[i : i + 2], 16) * 0.86
-                        + int(style["foreground"][i : i + 2], 16) * 0.14
-                    )
-                    for i in (1, 3, 5)
-                )
-            # The hidden header already supplies one row above the top rule.
-            # Mirror it below the bottom rule, including when the font changes.
+            tone = blend(self.canvas, style["foreground"], 0.14) if divider else self.canvas
             rule = solid_image(max(2, self.metrics[0] - 1), 2 if divider else 1, tone)
-            gap = f"0 0 {round(v.line_height())}px 0" if divider == "bottom" else "0"
+            if divider == "top":
+                spacer = solid_image(
+                    max(2, self.metrics[0] - 1),
+                    round(v.line_height()),
+                    self.source_bg,
+                )
+                rule += "<br>" + spacer
             panel = (
                 '<div style="background-color:'
                 + self.canvas
                 + '">'
-                + f'<div style="font-size:1px;margin:0;padding:{gap}">'
+                + '<div style="font-size:1px;margin:0;padding:0">'
                 + rule
                 + "</div>"
                 + content
@@ -548,40 +704,77 @@ class Notebook:
                 )
             )
 
-        folds = set((r.a, r.b) for r in v.folded_regions())
         for k, head, start, end in self.model.parts:
             cell = self.model.cells[k]
             code = cell["cell_type"] == "code"
+            markdown = cell["cell_type"] == "markdown"
+            if code or markdown:
+                preview = ""
+                if k in previews:
+                    preview = (
+                        MARKDOWN_STYLE
+                        + f'<div class="cellmd" style="background-color:{self.source_bg}">'
+                        + previews[k] + "</div>"
+                    )
+                block(head, preview, k, divider="top")
+            if k == self.active_cell and v.is_read_only():
+                # The scratch view's native change stripe covers every visual
+                # row, including soft wraps. Only the reference omits the cell.
+                state = (k, v.change_count())
+                if state != getattr(self, "marker_state", None):
+                    first, last = start, end + 1
+                    if last == v.size():
+                        first -= 1  # Include the newline before the last cell source.
+                    else:
+                        last += 1
+                    v.set_reference_document(v.substr(R(0, first)) + v.substr(R(last, v.size())))
+                    self.marker_state = state
             if code:
-                block(head, "", k, divider="top")
-                # Native Python background spans the viewport, including spacer rows.
-                for line in v.split_by_newlines(R(start - 2, end + 2)):
-                    marker(line.begin(), k, self.dark)
-            elif cell["cell_type"] == "markdown" and (start, end) in folds:
-                item = self.preview("markdown", source=text(cell["source"]))
-                markup = item.get("markup") or esc(item.get("text", "Rendering…"))
-                border = "#309bd6" if self.active_cell == k else theme["background"]
-                block(
-                    head,
-                    '<div style="margin:0 0 0 0.25rem;padding:0.2rem 0.25rem;border-left:4px solid '
-                    + border
-                    + '">'
-                    + markup
-                    + "</div>",
-                    k,
+                # Reuse the bottom spacer so the prompt never shifts source or outputs.
+                badge = execution_badge(
+                    cell,
+                    self.metrics[0],
+                    self.metrics[2],
+                    self.running == k,
+                    k in self.queued,
+                    k in self.failed,
                 )
-            else:
-                for line in v.split_by_newlines(R(start, end)):
-                    marker(line.begin(), k, self.canvas)
+                result.append(sublime.Phantom(R(end + 1), badge, sublime.LAYOUT_INLINE))
             outputs = [] if k in self.folded else cell.get("outputs", [])
             sections = []
             for j, out in enumerate(outputs[:40]):
-                item = self.preview("render", output=out, theme=theme)
+                raw = out.get("data", {}).get("text/html")
+                slot = (k, j)
+                if raw:
+                    tables.add(slot)
+                    anchor = self.table_anchors.get(slot, 0)
+                    table = table_preview(
+                        text(raw),
+                        theme["width"],
+                        v.em_width(),
+                        self.canvas,
+                        style["foreground"],
+                        anchor,
+                    )
+                    if table:
+                        body, page = table
+                        sections.append(
+                            '<div class="result">' + page_controls(page, j) + body + "</div>"
+                        )
+                        continue
+                    item = self.preview("render", output=out, theme=dict(theme, anchor=anchor))
+                    # Keep the previous page in place while the worker draws its replacement.
+                    if item:
+                        self.table_images[slot] = item
+                    else:
+                        item = self.table_images.get(slot)
+                else:
+                    item = self.preview("render", output=out, theme=theme)
                 if not item:
                     continue
                 if "image" in item:
                     imgwidth = min(
-                        theme["width"], int(item["width"] * (0.65 if "caption" in item else 1))
+                        theme["width"], int(item["width"] * (0.5 if "caption" in item else 1))
                     )
                     content = (
                         '<img width="'
@@ -593,15 +786,16 @@ class Notebook:
                         + '">'
                     )
                     if item.get("caption"):
-                        content += "<br>" + esc(item["caption"])
+                        content += "<br>" + wrap_text(item["caption"], columns)
                 else:
-                    content = "<pre>" + short(item.get("text", "")) + "</pre>"
+                    content = "<pre>" + short(item.get("text", ""), columns) + "</pre>"
                     if len(item.get("text", "")) > 6000:
                         content += "<br>" + link("copy-" + str(j), "Copy full output")
                 sections.append(
                     '<div class="result'
                     + (" error" if item.get("error") else "")
                     + '">'
+                    + page_controls(item.get("page"), j)
                     + content
                     + "</div>"
                 )
@@ -609,13 +803,16 @@ class Notebook:
                 sections.append(
                     '<div class="result">Showing first 40 outputs. All outputs are saved.</div>'
                 )
-            if code or sections:
+            if code or markdown or sections:
                 block(
-                    end + 1 if code else end,
+                    end + 1,
                     "".join(sections),
                     k,
-                    divider="bottom" if code else None,
+                    divider="bottom" if code or markdown else None,
                 )
+        for state in (self.table_anchors, self.table_images):
+            for slot in state.keys() - tables:
+                del state[slot]
         self.cache = {key: self.cache[key] for key in self.visible_keys}
         self.phantoms.update(result)
         if v.settings().get("cellar_command") and getattr(self, "align_pending", False):
@@ -654,36 +851,25 @@ class Notebook:
             self.submit("start")
 
     def submit(self, op, cells=None):
+        if op == "run":
+            self.queued = {item["cell"] for item in cells}
         self.busy += 1
         self.worker.send(op, folder=self.folder(), choice=self.choice, cells=cells or [])
         self.schedule()
 
-    def render_markdown(self, key=None):
-        v = self.view
-        for k, _, start, end in self.model.parts:
-            cell = self.model.cells[k]
-            if (
-                key not in (None, k)
-                or cell["cell_type"] != "markdown"
-                or not text(cell["source"]).strip()
-            ):
-                continue
-            if any(start < r.b < end for r in v.sel()):
-                self.focus(k)
-            v.fold(R(start, end))
+    def finish_execution(self):
+        # A missing end event means the kernel or helper exited mid-cell.
+        if self.running is not None:
+            self.failed.add(self.running)
+        self.running = None
+        self.queued.clear()
         self.schedule()
 
-    def markdown_fold(self, key):
-        for k, _, start, end in self.model.parts:
-            if (
-                k == key
-                and self.model.cells[k]["cell_type"] == "markdown"
-                and R(start, end) in self.view.folded_regions()
-            ):
-                return R(start, end)
-
     def action(self, action, key=None):
+        if action == "noop":
+            return
         if action == "helper":
+            self.finish_execution()
             self.worker.close()
             self.worker = Worker(self)
             self.busy = 0
@@ -720,15 +906,6 @@ class Notebook:
             return
         i = keys.index(k)
         cell = self.model.cells[k]
-        if action == "edit_markdown":
-            if cell["cell_type"] == "markdown":
-                region = self.markdown_fold(k)
-                if region is not None:
-                    self.view.unfold(region)
-                self.focus(k)
-                self.view.run_command("cellar_mode", {"nav": False})
-                self.draw()
-            return
         if (
             action in ("next", "previous")
             and pref("keyboard") == "jupyter"
@@ -738,11 +915,9 @@ class Notebook:
         if action in ("next", "previous"):
             self.focus(keys[max(0, min(i + (1 if action == "next" else -1), len(keys) - 1))])
         elif action in ("run", "advance", "run_add", "all"):
-            if self.busy:
+            if self.busy and (action == "all" or cell["cell_type"] == "code"):
                 sublime.status_message("Cellar is busy. Wait or interrupt the current run.")
                 return
-            if action == "all" or cell["cell_type"] == "markdown":
-                self.render_markdown(None if action == "all" else k)
             todo = [
                 dict(cell=c, source=text(self.model.cells[c]["source"]))
                 for c in (keys if action == "all" else [k])
@@ -758,6 +933,8 @@ class Notebook:
                 or (action == "run" and cell["cell_type"] == "markdown")
             ):
                 self.view.run_command("cellar_mode", dict(nav=True))
+            if action != "all" and cell["cell_type"] == "markdown" and pref("keyboard") == "jupyter":
+                self.preview_markdown(k)
             if action == "run_add" or (action == "advance" and i == len(keys) - 1):
                 self.action("add", k)
             elif action == "advance":
@@ -766,6 +943,7 @@ class Notebook:
             self.folded.symmetric_difference_update([k])
             self.schedule()
         elif action == "clear" and cell["cell_type"] == "code":
+            self.failed.discard(k)
             cell.update(outputs=[], execution_count=None)
             self.changed()
         elif action in ("above", "add", "markdown", "delete", "up", "down"):
@@ -878,20 +1056,21 @@ class Notebook:
             self.cache[t["key"]] = t
             self.schedule()
         elif ev in ("error", "lost"):
-            if t.get("op") in ("render", "markdown"):
+            if t.get("op") == "render":
                 self.cache[t["key"]] = {"text": "Preview unavailable • " + t["message"]}
                 self.schedule()
                 return
             if t.get("op") == "save" or ev == "lost":
                 self.saving = self.closing = False
+            if ev == "lost" or (self.running and not t.get("op")):
+                self.finish_execution()
             if ev == "lost":
                 self.state = "Disconnected"
                 self.busy = 0
             sublime.error_message("Cellar\n" + t["message"])
         elif ev == "finished":
             self.busy = max(0, self.busy - 1)
-            self.running = None
-            self.schedule()
+            self.finish_execution()
         elif ev == "state":
             self.state = t["state"]
             self.schedule()
@@ -900,7 +1079,12 @@ class Notebook:
             cell = self.model.cells[k]
             if ev in ("begin", "clear"):
                 self.running = k
+                self.queued.discard(k)
+                self.failed.discard(k)
                 self.folded.discard(k)
+                for j in range(len(cell.get("outputs", []))):
+                    self.table_anchors.pop((k, j), None)
+                    self.table_images.pop((k, j), None)
                 cell["outputs"] = []
                 if ev == "begin":
                     cell["execution_count"] = None
@@ -924,6 +1108,8 @@ class Notebook:
                     if did:
                         self.display.setdefault(did, []).append(out)
             elif ev == "end":
+                if t.get("failed"):
+                    self.failed.add(k)
                 self.running = None
             self.changed()
 
@@ -976,12 +1162,11 @@ def open_book(window, path=None, original=None, backup=None):
             doc.recovery = backup
             doc.saved = -1
             if data.get("body"):
-                mapping = dict(zip(data["keys"], doc.model.keys()))
-                body = HEADER.sub(
-                    lambda m: m.group(0).rsplit(" ", 1)[0] + " " + mapping.get(m[2], m[2]),
-                    data["body"],
-                )
-                v.run_command("cellar_replace", dict(body=body))
+                # The last valid snapshot is in book. Keep any unassignable
+                # edits available separately, including pre-region drafts.
+                raw = window.new_file()
+                raw.set_name("Cellar recovery — unassigned edits")
+                raw.run_command("append", {"characters": data["body"]})
             doc.changed()
         if original and original.is_valid() and not original.is_dirty():
             original.close()
@@ -996,8 +1181,31 @@ def open_book(window, path=None, original=None, backup=None):
 
 class CellarReplaceCommand(sublime_plugin.TextCommand):
     def run(self, edit, body, start=0, stop=None):
-        if self.view.id() in BOOKS:
-            self.view.replace(edit, R(start, self.view.size() if stop is None else stop), body)
+        v = self.view
+        doc = BOOKS.get(v.id())
+        if not doc or not doc.muting:
+            return
+        # Change the text and all named regions inside one native undo group.
+        # Even identical sources can swap places with different outputs.
+        v.erase(edit, R(start, v.size() if stop is None else stop))
+        # Sublime otherwise expands literal tabs in existing notebook sources.
+        settings = v.settings()
+        translate = settings.get("translate_tabs_to_spaces")
+        try:
+            settings.set("translate_tabs_to_spaces", False)
+            v.insert(edit, start, body)
+        finally:
+            settings.set("translate_tabs_to_spaces", translate)
+        active = set(doc.model.keys())
+        for key in doc.model.cells.keys() - active:
+            v.erase_regions("cellar.cell." + key)
+        python = []
+        for key, head, _, end in doc.model.parts:
+            span = R(head, end + 1)
+            v.add_regions("cellar.cell." + key, [span], flags=sublime.HIDDEN)
+            if doc.model.cells[key]["cell_type"] == "code":
+                python.append(span)
+        v.add_regions("cellar.python", python, flags=sublime.HIDDEN)
 
 
 class CellarCommand(sublime_plugin.TextCommand):
@@ -1008,6 +1216,21 @@ class CellarCommand(sublime_plugin.TextCommand):
 
     def is_enabled(self, action):
         return self.view.id() in BOOKS
+
+
+class CellarHistoryCommand(sublime_plugin.WindowCommand):
+    def run(self, redo=False):
+        v = self.window.active_view()
+        if not v or v.id() not in BOOKS or not v.settings().get("cellar_command"):
+            return
+        # Undo must run outside a TextCommand edit group. Sublime restores
+        # the region changes in the same transaction as the source.
+        v.set_read_only(False)
+        try:
+            v.run_command("redo" if redo else "undo")
+        finally:
+            v.set_read_only(True)
+        BOOKS[v.id()].schedule()
 
 
 class CellarOpenCommand(sublime_plugin.WindowCommand):
@@ -1054,9 +1277,13 @@ class CellarPresetCommand(sublime_plugin.WindowCommand):
         sublime.save_settings(SETTING)
         for doc in BOOKS.values():
             if doc.view.settings().get("cellar_command"):
+                doc.clear_marker()
                 doc.view.set_read_only(False)
                 doc.view.erase_status("cellar.mode")
+            for key in list(doc.markdown_previews):
+                doc.edit_markdown(key)
             doc.view.settings().erase("cellar_command")
+            doc.notebook_gutter()
             apply_scheme(doc.view)
             doc.view.erase_status("cellar.mode")
             if keyboard == "jupyter":
@@ -1116,9 +1343,6 @@ class CellarEvents(sublime_plugin.EventListener):
         sublime.set_timeout(load, 125)
 
     def on_query_context(self, v, key, operator, operand, match_all):
-        if key == "cellar_preview":
-            doc = BOOKS.get(v.id())
-            return bool(doc and doc.markdown_fold(doc.current()) is not None)
         if key not in ("cellar_vintage", "cellar_jupyter", "cellar_nav"):
             return
         if v.id() not in BOOKS:
@@ -1134,12 +1358,12 @@ class CellarEvents(sublime_plugin.EventListener):
         self.hide_vintage_status(v)
         d = BOOKS.get(v.id())
         if d and not d.muting and hasattr(d, "active_cell"):
-            # Treat the hidden header row as spacing during single-caret navigation.
+            # Skip cell padding during single-caret navigation.
             if len(v.sel()) == 1 and v.sel()[0].empty() and not d.invalid:
                 pt = v.sel()[0].b
                 prev = getattr(d, "last_caret", pt)
                 d.last_caret = pt
-                # Step across the non-editable header and spacer rows as one unit.
+                # Step across the non-editable spacer rows as one unit.
                 parts = d.model.parts
                 for idx, (_, head, start, end) in enumerate(parts):
                     following = parts[idx + 1][1] if idx + 1 < len(parts) else v.size() + 1
@@ -1170,6 +1394,48 @@ class CellarEvents(sublime_plugin.EventListener):
 
     def on_text_command(self, v, command, args):
         doc = BOOKS.get(v.id())
+        if doc and command in (
+            "revert_hunk",
+            "toggle_inline_diff",
+            "show_at_center_diff",
+            "show_diff_hunk",
+        ):
+            return ("cellar", {"action": "noop"})
+        if (
+            doc
+            and not doc.invalid
+            and not doc.muting
+            and command
+            in (
+                "copy",
+                "cut",
+                "paste",
+                "paste_and_indent",
+                "insert",
+                "left_delete",
+                "right_delete",
+            )
+        ):
+            parts = doc.model.parts
+            if any(
+                not any(
+                    start <= r.begin() and r.end() <= end for _, _, start, end in parts
+                )
+                for r in v.sel()
+            ):
+                if command == "copy":
+                    chunks = [
+                        v.substr(R(max(r.begin(), start), min(r.end(), end)))
+                        for r in v.sel()
+                        for _, _, start, end in parts
+                        if r.begin() <= end and start <= r.end()
+                    ]
+                    sublime.set_clipboard("\n\n".join(chunks))
+                else:
+                    sublime.status_message(
+                        "Cellar • Edit within a cell or use cell controls."
+                    )
+                return ("cellar", {"action": "noop"})
         if doc and command in ("left_delete", "right_delete") and not doc.invalid:
             for selection in v.sel():
                 if selection.empty() and any(
@@ -1188,6 +1454,13 @@ class CellarEvents(sublime_plugin.EventListener):
     def on_window_command(self, w, command, args):
         v = w.active_view()
         doc = v and BOOKS.get(v.id())
+        if doc and command in (
+            "revert_hunk",
+            "toggle_inline_diff",
+            "show_at_center_diff",
+            "show_diff_hunk",
+        ):
+            return ("cellar_noop", {})
         if command == "save_all":
             for d in list(BOOKS.values()):
                 if d.view.window() == w and d.saved != d.revision:
@@ -1236,6 +1509,9 @@ class CellarModeCommand(sublime_plugin.TextCommand):
             v.erase_status("mode")
         v.settings().set("cellar_command", nav)
         apply_scheme(v)
+        if not nav:
+            doc.edit_markdown(doc.current())
+            doc.clear_marker()
         v.set_read_only(nav)
         if not nav and v.settings().get("command_mode"):
             v.run_command("enter_insert_mode")
@@ -1254,6 +1530,11 @@ def refresh_layout():
     for d in list(BOOKS.values()):
         v = d.view
         if v.is_valid() and v.window() and v.window().active_view() == v:
+            if scheme_key(v) != d.scheme_key or (
+                d.scheme_files and v.settings().get("color_scheme") not in d.scheme_files
+            ):
+                refresh_scheme(d)
+                d.schedule()
             if getattr(d, "metrics", None) != (
                 int(v.viewport_extent()[0]),
                 v.line_height(),
@@ -1267,5 +1548,7 @@ def refresh_layout():
 def plugin_unloaded():
     for d in list(BOOKS.values()):
         if d.view.is_valid():
+            d.view.reset_reference_document()
+            d.marker_state = None
             d.backup()
         d.worker.close()

@@ -1,13 +1,24 @@
 """The editor is a projection. Only export() produces notebook JSON."""
 
-import re
 import uuid
 
-HEADER = re.compile(r"^# %% \[(code|markdown|raw)\] (c[0-9a-f]+)$", re.M)
+# Sublime's syntax engine reads text, not named regions. One character on
+# the top padding row selects an embedding. It carries no cell identity.
+LANGUAGE = {"code": "\u2063", "markdown": "\u2062", "raw": "\u2061"}
 
 
-# Non-printing separator only in the editor projection. Never exported to Jupyter.
-PAD = "\u2063"
+def python_source(body, spans):
+    """Mask everything outside Python source without shifting LSP rows."""
+    chunks = []
+    offset = 0
+    for head, stop in spans:
+        start, end = head + 2, stop - 1
+        if start < offset or end < start or stop > len(body):
+            return ""
+        chunks.extend(("\n" * body.count("\n", offset, start), body[start:end]))
+        offset = end
+    chunks.append("\n" * body.count("\n", offset))
+    return "".join(chunks)
 
 
 def text(value):
@@ -19,10 +30,6 @@ def blank(kind="code"):
     if kind == "code":
         cell.update(outputs=[], execution_count=None)
     return cell
-
-
-def heading(kind, key):
-    return "# %% [" + kind + "] " + key
 
 
 class Model:
@@ -40,15 +47,19 @@ class Model:
             self.add(cell)
         if not self.cells:
             self.add(blank())
-        self.read(self.compose(list(self.cells)))
+        self.compose(list(self.cells))
 
-    def add(self, cell):
-        if self.book.get("nbformat_minor", 0) >= 5 and not cell.get("id"):
+    def _ensure_id(self, cell):
+        if not cell.get("id"):
             new_id = uuid.uuid4().hex
             while new_id in self.ids:
                 new_id = uuid.uuid4().hex
             cell["id"] = new_id
             self.ids.add(new_id)
+
+    def add(self, cell):
+        if self.book.get("nbformat_minor", 0) >= 5:
+            self._ensure_id(cell)
         self.count += 1
         key = "c%x" % self.count
         self.cells[key] = cell
@@ -56,39 +67,46 @@ class Model:
 
     def compose(self, keys):
         chunks = []
-        for k in keys:
-            kind = self.cells[k]["cell_type"]
-            source = text(self.cells[k]["source"])
-            if kind == "code":
-                source = PAD + "\n" + source + "\n" + PAD
-            chunks.append(heading(kind, k) + "\n" + source)
+        parts = []
+        head = 0
+        for key in keys:
+            cell = self.cells[key]
+            source = text(cell["source"])
+            start = head + 2
+            end = start + len(source)
+            chunks.append(LANGUAGE[cell["cell_type"]] + "\n" + source + "\n")
+            parts.append((key, head, start, end))
+            head = end + 2
+        self.parts = parts
         return "\n".join(chunks)
 
-    def read(self, body):
-        headers = list(HEADER.finditer(body))
-        if not headers or headers[0].start() != 0:
-            raise ValueError("Restore the first cell header with Undo before saving.")
+    def read(self, body, spans):
+        # Validate every region before changing any source or cell ordering.
         parts = []
+        expected = 0
         seen = set()
-        for i, h in enumerate(headers):
-            kind, key = h.groups()
-            if key in seen or key not in self.cells or kind != self.cells[key]["cell_type"]:
-                raise ValueError("Unexpected cell header. Undo the edit and use the cell controls.")
+        error = "Cell spacing changed. Undo the edit before running or saving."
+        for head, stop, key in sorted(spans):
+            if (
+                key in seen
+                or key not in self.cells
+                or head != expected
+                or stop > len(body)
+            ):
+                raise ValueError(error)
             seen.add(key)
-            stop = headers[i + 1].start() - 1 if i + 1 < len(headers) else len(body)
-            if stop < h.end() + 1:
-                raise ValueError("Each cell header needs a separate source line.")
-            start = h.end() + 1
-            if kind == "code":
-                if (
-                    stop - start < 4
-                    or body[start : start + 2] != PAD + "\n"
-                    or body[stop - 2 : stop] != "\n" + PAD
-                ):
-                    raise ValueError("Cell spacing changed. Undo the edit before continuing.")
-                start += 2
-                stop -= 2
-            parts.append((key, h.start(), start, stop))
+            hint = LANGUAGE[self.cells[key]["cell_type"]]
+            if (
+                stop < head + 3
+                or body[head : head + 2] != hint + "\n"
+                or body[stop - 1] != "\n"
+                or (head and body[head - 1] != "\n")
+            ):
+                raise ValueError(error)
+            parts.append((key, head, head + 2, stop - 1))
+            expected = stop + 1
+        if not parts or expected != len(body) + 1:
+            raise ValueError(error)
         self.parts = parts
         for k, _, start, end in parts:
             source = body[start:end]
@@ -97,12 +115,21 @@ class Model:
                 cell["source"] = source
 
     def export(self):
-        return dict(self.book, cells=[self.cells[k] for k, _, _, _ in self.parts])
+        cells = [self.cells[k] for k, _, _, _ in self.parts]
+        book = dict(self.book, cells=cells)
+        # Some exporters write 4.5 cell IDs under an older schema. Keep those
+        # IDs and fill gaps once so backups and subsequent saves agree.
+        if book.get("nbformat_minor", 0) < 5 and any("id" in cell for cell in cells):
+            book["nbformat_minor"] = 5
+            for cell in cells:
+                self._ensure_id(cell)
+        return book
 
     def keys(self):
         return [p[0] for p in self.parts]
 
     def at(self, point):
         return next(
-            (k for k, head, _, _ in reversed(self.parts) if head <= point), self.parts[0][0]
+            (k for k, head, _, _ in reversed(self.parts) if head <= point),
+            self.parts[0][0],
         )

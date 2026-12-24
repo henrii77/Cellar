@@ -24,6 +24,5 @@
     {"caption": "Cellar: Save Notebook As…", "command": "cellar", "args": {"action": "save_as"}},
     {"caption": "Cellar: Restart Helper", "command": "cellar", "args": {"action": "helper"}},
     {"caption": "Cellar: Use Vintage Keys", "command": "cellar_preset", "args": {"keyboard": "vintage"}},
-    {"caption": "Cellar: Use Jupyter Keys", "command": "cellar_preset", "args": {"keyboard": "jupyter"}},
-    {"caption": "Cellar: Edit Markdown Source", "command": "cellar", "args": {"action": "edit_markdown"}}
+    {"caption": "Cellar: Use Jupyter Keys", "command": "cellar_preset", "args": {"keyboard": "jupyter"}}
 ]

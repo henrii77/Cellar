@@ -1,4 +1,8 @@
 [
+    {"keys": ["super+z"], "command": "cellar_history", "args": {"redo": false}, "context": [{"key": "cellar_nav"}]},
+    {"keys": ["super+shift+z"], "command": "cellar_history", "args": {"redo": true}, "context": [{"key": "cellar_nav"}]},
+    {"keys": ["ctrl+z"], "command": "cellar_history", "args": {"redo": false}, "context": [{"key": "cellar_nav"}]},
+    {"keys": ["ctrl+shift+z"], "command": "cellar_history", "args": {"redo": true}, "context": [{"key": "cellar_nav"}]},
     {"keys": ["ctrl+alt+h"], "command": "lsp_hover", "context": [{"key": "setting.cellar"}, {"key": "setting.is_widget", "operand": false}, {"key": "selector", "operand": "source.python"}]},
     {"keys": ["f12"], "command": "lsp_symbol_definition", "context": [{"key": "setting.cellar"}, {"key": "setting.is_widget", "operand": false}, {"key": "selector", "operand": "source.python"}]},
     {"keys": ["shift+f12"], "command": "lsp_symbol_references", "context": [{"key": "setting.cellar"}, {"key": "setting.is_widget", "operand": false}, {"key": "selector", "operand": "source.python"}], "args": {"output_mode": "quick_panel"}},
@@ -34,7 +38,6 @@
     {"keys": ["d", "d"], "command": "cellar", "args": {"action": "delete"}, "context": [{"key": "setting.cellar"}, {"key": "setting.is_widget", "operand": false}, {"key": "cellar_nav"}]},
     {"keys": ["i", "i"], "command": "cellar", "args": {"action": "interrupt"}, "context": [{"key": "setting.cellar"}, {"key": "setting.is_widget", "operand": false}, {"key": "cellar_nav"}]},
     {"keys": ["0", "0"], "command": "cellar", "args": {"action": "restart"}, "context": [{"key": "setting.cellar"}, {"key": "setting.is_widget", "operand": false}, {"key": "cellar_nav"}]},
-    {"keys": ["enter"], "context": [{"key": "cellar_preview"}], "command": "cellar", "args": {"action": "edit_markdown"}},
     {"keys": ["up"], "command": "cellar", "args": {"action": "previous"}, "context": [{"key": "cellar_nav"}]},
     {"keys": ["down"], "command": "cellar", "args": {"action": "next"}, "context": [{"key": "cellar_nav"}]},
     {"keys": ["alt+up"], "command": "cellar", "args": {"action": "up"}, "context": [{"key": "cellar_nav"}]},

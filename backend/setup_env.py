@@ -30,7 +30,7 @@ def install(root, uv=None):
         python,
         "-I",
         "-c",
-        "import jupyter_client,nbformat,ipykernel,PIL,bs4,markdown_it,matplotlib,pandas",
+        "import jupyter_client,nbformat,ipykernel,PIL,bs4,matplotlib,pandas",
     )
     (root / "cellar-ready-v1").touch()
 

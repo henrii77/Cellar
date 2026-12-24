@@ -83,8 +83,6 @@ try:
         print("png", wait(p, "render")[-1]["width"])
     ask(p, "copy", key="a", output=out[0])
     assert "Mon" in wait(p, "copy")[-1]["text"]
-    ask(p, "markdown", key="m", source="# Title\n[hidden](file:///test) <script>hello</script>")
-    print(wait(p, "render")[-1])
     book = dict(
         nbformat=4,
         nbformat_minor=5,

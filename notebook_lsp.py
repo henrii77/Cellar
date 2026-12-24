@@ -1,7 +1,7 @@
 """Optional Sublime LSP integration for Cellar's Python cells."""
 
 import sublime
-from .model import HEADER, PAD
+from .model import python_source
 
 try:
     from LSP.plugin import LspPlugin
@@ -9,17 +9,16 @@ except ImportError:
     LspPlugin = None
 
 
-def python_source(body):
-    # Keep every row and every Python column in place for LSP positions.
-    lines = body.split("\n")
-    code = False
-    for i, line in enumerate(lines):
-        match = HEADER.fullmatch(line)
-        if match:
-            code = match[1] == "code"
-        if match or not code or line == PAD:
-            lines[i] = ""
-    return "\n".join(lines)
+def projection(uri):
+    for window in sublime.windows():
+        for view in window.views():
+            if view.settings().get("cellar") and view.settings().get("lsp_uri") == uri:
+                body = view.substr(sublime.Region(0, view.size()))
+                spans = [
+                    (r.begin(), r.end()) for r in view.get_regions("cellar.python")
+                ]
+                return python_source(body, spans)
+    return ""
 
 
 if LspPlugin:
@@ -40,7 +39,9 @@ if LspPlugin:
                     if key in ("uri", "targetUri") and isinstance(child, str):
                         value[key] = self.notebooks.get(child, child)
                     elif key == "changes" and isinstance(child, dict):
-                        value[key] = {self.notebooks.get(k, k): v for k, v in child.items()}
+                        value[key] = {
+                            self.notebooks.get(k, k): v for k, v in child.items()
+                        }
                     elif isinstance(child, (list, dict)):
                         self.restore_uris(child)
 
@@ -57,7 +58,9 @@ if LspPlugin:
 
         @classmethod
         def on_pre_start_async(cls, context):
-            config = sublime.load_settings("LanguageServers.sublime-settings").get("pyrefly", {})
+            config = sublime.load_settings("LanguageServers.sublime-settings").get(
+                "pyrefly", {}
+            )
             if config.get("command"):
                 context.configuration.command = list(config["command"])
 
@@ -68,7 +71,7 @@ if LspPlugin:
                 uri = doc["uri"]
                 self.notebooks[uri.replace("cellar:", "file:", 1)] = uri
                 doc["languageId"] = "python"
-                doc["text"] = python_source(doc["text"])
+                doc["text"] = projection(uri)
             elif method == "textDocument/didClose":
                 uri = notification["params"]["textDocument"]["uri"]
                 self.notebooks.pop(uri.replace("cellar:", "file:", 1), None)
@@ -77,13 +80,7 @@ if LspPlugin:
                 uri = params["textDocument"]["uri"]
                 # An edit can change which rows belong to code. Send one complete
                 # projection rather than applying raw edits to masked Markdown.
-                for window in sublime.windows():
-                    for view in window.views():
-                        if view.settings().get("cellar") and view.settings().get("lsp_uri") == uri:
-                            body = view.substr(sublime.Region(0, view.size()))
-                            params["contentChanges"] = [{"text": python_source(body)}]
-                            return
-                params["contentChanges"] = []
+                params["contentChanges"] = [{"text": projection(uri)}]
 
 
 def plugin_loaded():

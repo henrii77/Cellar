@@ -9,3 +9,4 @@ CellarLocal.sublime-color-scheme
 CellarNavigation.sublime-color-scheme
 *.log
 .env
+Cellar*-*.hidden-color-scheme

@@ -5,13 +5,10 @@ scope: text.cellar
 hidden: true
 contexts:
   main:
-    - match: '^# %% \[code\] c[0-9a-f]+\n'
-      scope: meta.cell-header.cellar
+    - match: '^\x{2063}\n'
       embed: scope:source.python
-      escape: '(?=^# %% \[(?:code|markdown|raw)\] c[0-9a-f]+$)'
-    - match: '^# %% \[markdown\] c[0-9a-f]+\n'
-      scope: meta.cell-header.cellar
+      escape: '(?=^[\x{2061}-\x{2063}]$)'
+    - match: '^\x{2062}\n'
       embed: scope:text.html.markdown
-      escape: '(?=^# %% \[(?:code|markdown|raw)\] c[0-9a-f]+$)'
-    - match: '^# %% \[raw\] c[0-9a-f]+\n'
-      scope: meta.cell-header.cellar
+      embed_scope: meta.cell-markdown.cellar
+      escape: '(?=^[\x{2061}-\x{2063}]$)'
