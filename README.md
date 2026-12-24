@@ -2,6 +2,8 @@
 
 Edit and run Jupyter notebooks in Sublime Text. Cellar supports local Python kernels, inline plots, DataFrame tables, syntax-highlighted Markdown and optional Pyrefly language support.
 
+![Cellar in Sublime Text showing Python cells and a pandas DataFrame](docs/images/cellar-notebook.png)
+
 ## Installation
 
 Cellar was tested on macOS with Sublime Text 4 build 4215 and its Python 3.14 plugin host. Install Python 3 on PATH and either uv or Python 3.10+ with pip and venv.
