@@ -6,63 +6,150 @@ Edit and run Jupyter notebooks in Sublime Text. Cellar supports local Python ker
 
 ## Installation
 
-Cellar was tested on macOS with Sublime Text 4 build 4215 and its Python 3.14 plugin host. Install Python 3 on PATH and either uv or Python 3.10+ with pip and venv.
+Cellar has been tested on macOS with Sublime Text 4 build 4215 and its Python 3.14 plugin host. Install Python 3 on your PATH and either `uv` or Python 3.10+ with `pip` and `venv`.
 
-For a fresh install, open **Preferences → Browse Packages** and clone the repository into that directory. On macOS you can run the following from Terminal.
+1. In Sublime Text, open **Preferences → Browse Packages**.
+2. Clone this repository into that directory. Keep the folder name `Cellar`. On macOS, run these commands in Terminal.
 
-```sh
-cd "$HOME/Library/Application Support/Sublime Text/Packages"
-git clone https://github.com/henrii77/Cellar.git Cellar
-```
+   ```sh
+   cd "$HOME/Library/Application Support/Sublime Text/Packages"
+   git clone https://github.com/henrii77/Cellar.git Cellar
+   ```
 
-Keep the package folder named `Cellar`. On first use, approve Set Up to download dependencies. The plugin stores the helper environment, logs and recovery drafts in the Cellar directory beside Packages. Notebook cells, output panels, tables, and the active-cell marker follow Sublime’s selected color scheme, including automatic light and dark switching. Set `"notebook_gutter": true` in Cellar settings and reopen the notebook to use a native gutter stripe instead of the footer dot. Cellar generates hidden edit and navigation variants inside the package and leaves your original scheme and preferences untouched.
+3. Open an `.ipynb` file or try [Cellar Demo.ipynb](examples/Cellar%20Demo.ipynb).
+4. Choose **Set Up** when prompted. Cellar downloads its dependencies into a private environment and leaves your project environments unchanged.
 
-## Try it
+Saved outputs appear when you open a notebook. To run the code yourself, [choose a kernel](#kernel).
 
-Open [Cellar Demo.ipynb](examples/Cellar%20Demo.ipynb) with File → Open. Saved outputs display immediately. Choose **Cellar: Run All** in the Command Palette and select **Cellar • bundled Python** when prompted to regenerate the table and chart. The kernel starts on demand. Only run code and interpreters you trust. The private environment isolates dependencies, but executed code has your usual file and network access.
+## Commands
 
-## Editing and saving
+Open **Tools → Command Palette** (`⌘⇧P` on macOS) and type `Cellar`. Each command below starts with `Cellar:` in the palette. Open a notebook to see the cell and kernel commands.
 
-Use the Command Palette and search for **Cellar** to create, open or recover a notebook. Blank .ipynb files open with one empty Python cell. The file stays untouched until you save. Notebook tabs hide line numbers and the minimap. Switching to a regular tab restores the window’s previous minimap setting. In navigation mode, a dot at the lower right marks the active cell. Code cells use thin horizontal borders, inset text and a color-coded execution status at the lower left. Outputs align with the code. The visual inset does not add whitespace to the notebook. `[ ]` means no recorded run, `[…]` queued, `[*]` running, `[3] ✓` completed on run 3 and `[3] ✕` failed on run 3. A dash means the count is unavailable. Saved counts can come from an earlier kernel session. A notebook uses one continuous scratch buffer with Python highlighting. Sublime tracks cells as named regions. There are no generated `# %%` headers. Each top spacer has one nonprinting character for syntax highlighting. Normal cross-cell copy skips the spacers. Use the shortcuts or Command Palette to insert, move or delete cells. If an editor command damages a boundary, undo it before running or saving. Markdown opens as editable source. In Jupyter mode, Run Cell previews the selected Markdown cell in place with minihtml. Shift+Enter previews and advances. Enter restores the source for editing. Esc alone leaves the source visible. Previews are temporary and use the mdpopups library from Package Control. Raw HTML is escaped and images show their alt text.
+| Command | What it does |
+| --- | --- |
+| New Notebook | Create a blank notebook. |
+| Open Notebook… | Choose an existing notebook. |
+| Recover Draft… | Reopen an unsaved draft stored on this computer. |
+| Save Notebook | Save cells, outputs and metadata to the notebook file. |
+| Save Notebook As… | Save the notebook under a new name or location. |
+| Run Cell | Run the selected code cell or preview Markdown in Jupyter mode. |
+| Run Cell and Advance | Run the cell and select the next one, adding a cell at the end if needed. |
+| Run Cell and Insert Below | Run the cell and insert a code cell below it. |
+| Run All | Run all code cells in notebook order. |
+| Previous Cell | Select the cell above. |
+| Next Cell | Select the cell below. |
+| Insert Code Above | Add a code cell above the selection. |
+| Insert Code Below | Add a code cell below the selection. |
+| Insert Markdown Below | Add a Markdown cell below the selection. |
+| Move Cell Up | Move the selected cell up one position. |
+| Move Cell Down | Move the selected cell down one position. |
+| Delete Cell | Remove the selected cell and its outputs. |
+| Toggle Output | Hide or show the selected cell’s output. |
+| Clear Output | Remove the selected cell’s output and execution count. |
+| Select Python Kernel | Choose the Python interpreter for this notebook. |
+| Interrupt Kernel | Ask the kernel to stop the current execution. |
+| Restart Kernel | Start a fresh session with no live variables. |
+| Shut Down Kernel | Stop the notebook’s kernel. |
+| Restart Helper | Restart Cellar’s background process if it stops responding. |
+| Use Jupyter Keys | Switch to the default notebook shortcuts. |
+| Use Vintage Keys | Switch to shortcuts for Vintage command mode. |
 
-Use `$x^2$` for inline math or `$$\frac{a}{b}$$` for a centered equation. Cellar renders transparent images with Matplotlib MathText in the bundled helper. No notebook imports, running kernel or TeX installation are needed. Unsupported LaTeX stays visible as source. Use backticks or escaped dollar signs for literal math delimiters. In Jupyter mode, press Enter to edit, Esc to navigate or Shift+Enter to advance. Only Python cells run in the kernel. Undo covers source edits and structural changes. It cannot undo executed code or restore kernel variables.
+## Keybinds
 
-Press **⌘S** to save or **⌘⇧S** to save a copy. The dot in the tab name indicates changes. The plugin writes Jupyter format 4 JSON, including outputs, execution counts, cell metadata and attachments. It checks for external file changes before replacing a file. If a conflict occurs, save a copy. **Cellar: Recover Draft…** lists closed unsaved drafts. Drafts are stored locally and may contain outputs and sensitive data. Save before updating or reloading the plugin. If Sublime restores a disconnected scratch tab, open the original file or use Recover Draft before editing.
+Cellar opens in **navigation mode** with the default Jupyter keys. The dot at the lower right marks the selected cell. Press `Enter` to edit its text and `Esc` to return to navigation.
 
-## Python language support
+The tables use macOS key names. `Option` is `Alt`. Press keys joined by `+` together and keys separated by spaces in sequence.
 
-With Sublime LSP installed, Cellar uses your configured Pyrefly command or falls back to `pyrefly lsp` on PATH. The server analyzes Python cells in notebook order, independently of kernel execution. Markdown, raw cells and outputs are excluded. The virtual Python document is kept in memory. Python imports use Pyrefly’s project environment, which may differ from the selected kernel. Whole-document formatting is disabled to protect cell boundaries.
+| Action | Shortcut | Mode |
+| --- | --- | --- |
+| Edit selected cell | `Enter` | Navigation |
+| Return to navigation | `Esc` | Editing |
+| Select previous / next cell | `↑` / `↓` or `K` / `J` | Navigation |
+| Jump to previous / next cell | `Ctrl+Option+↑` / `Ctrl+Option+↓` | Either |
+| Run in place | `Ctrl+Enter` | Either |
+| Run and advance | `Shift+Enter` | Either |
+| Run and insert below | `Option+Enter` | Either |
+| Run all | `Shift+Option+Enter` | Either |
+| Insert code above / below | `A` / `B` | Navigation |
+| Insert Markdown below | `M` | Navigation |
+| Move cell up / down | `Option+↑` / `Option+↓` | Navigation |
+| Delete cell without confirmation | `X` or `D D` | Navigation |
+| Toggle output | `O` | Navigation |
+| Interrupt / restart kernel | `I I` / `0 0` | Navigation |
+| Undo / redo cell changes | `⌘Z` / `⌘⇧Z` or `Ctrl+Z` / `Ctrl+Shift+Z` | Navigation |
+| Save / save as | `⌘S` / `⌘⇧S` | Either |
+| Show Python hover info | `Ctrl+Option+H` | Either, with LSP |
+| Show Python hover info | `Shift+K` | Navigation, with LSP |
+| Go to definition / find references | `F12` / `Shift+F12` | Either, with LSP |
 
-## Shortcuts
+<details>
+<summary>Vintage shortcuts</summary>
+
+Choose **Cellar: Use Vintage Keys** and enter Vintage command mode. To switch back, choose **Cellar: Use Jupyter Keys**.
 
 | Action | Shortcut |
 | --- | --- |
-| Python hover | Ctrl+Option+H, or Shift+K in navigation |
-| Definition / references | F12 / Shift+F12 |
-| Run and advance | Shift+Enter |
-| Run in place | Ctrl+Enter |
-| Run and add a cell | Option+Enter |
-| Select a cell | Esc, then ↑ or ↓ (or K / J) |
-| Edit the selected cell | Enter |
-| Jump between cells while editing | Ctrl+Option+↑ / ↓ |
-| Insert code above / below | A / B in navigation |
-| Insert Markdown below | M in navigation |
-| Move selected cell | Option+↑ / ↓ in navigation |
-| Delete cell | x or d twice in navigation, without confirmation |
-| Toggle output | O in navigation |
-| Run all | Shift+Option+Enter |
-| Interrupt / restart | I twice / 0 twice in navigation |
+| Previous / next cell | `[ c` / `] c` |
+| Insert code above / below | `Space n a` / `Space n b` |
+| Insert Markdown below | `Space n m` |
+| Move cell up / down | `Space n Shift+K` / `Space n j` |
+| Delete cell | `Space n d` |
+| Run all | `Space n r` |
+| Select Python kernel | `Space n k` |
+| Interrupt kernel | `Space n i` |
+| Restart kernel | `Space n Shift+R` |
+| Shut down kernel | `Space n s` |
+| Toggle / clear output | `Space n o` / `Space n c` |
 
-Cellar opens in cell navigation. Press Enter to type normally and Esc to return to navigation. Select **Cellar: Select Python Kernel** from the Command Palette to choose an interpreter. **Cellar: Use Vintage Keys** enables the optional Vintage preset with Space n k for kernel selection, Space n r for Run All, and [c or ]c to move between cells. **Cellar: Use Jupyter Keys** restores the default. Other keymaps can override these shortcuts. All notebook actions are available from the palette. Set `"open_ipynb": false` in Packages/User/Cellar.sublime-settings to disable automatic opening.
+</details>
 
-## Kernels and outputs
+## Language support
 
-Each notebook has its own local session. Select a Python interpreter with ipykernel installed, or use the bundled Python with pandas and Matplotlib. The picker checks nearby virtual environments, common uv and conda locations, registered Python kernels and system interpreters. You can browse for an executable. Changing kernels or restarting clears live variables. Closing the tab stops the session. Use **Cellar: Restart Helper** if the worker stops responding.
+Cellar currently runs **Python only**. In Jupyter mode, press `Ctrl+Enter` on a Markdown cell to preview it or `Enter` to edit the source. Markdown previews use `mdpopups` from Package Control. Cellar renders math with Matplotlib without starting a kernel.
 
-Cellar draws standard DataFrames with native minihtml text, alternating row shading and right-aligned numeric columns. Use ◀ and ▶ above wide tables to page through columns independently. An unlabeled index stays visible when space permits. Complex tables fall back to paginated PNG previews. Inline previews do not support text selection. A DataFrame that pandas already shortened may contain ellipses. Previews show up to 15 rows including the header, 32 columns per page subject to width, two lines per field and the first 40 outputs. PNG and JPEG plots display inline. Other formats fall back to text where available. Preview limits do not trim the saved output. Interactive widgets, JavaScript, input prompts and remote kernels are outside this version.
+For Python hover information, definitions and references, install Sublime’s **LSP** package and make `pyrefly lsp` available on your PATH. You can also set `command` in `Packages/User/Cellar.sublime-settings` to point to your Pyrefly executable. Pyrefly analyzes code cells in notebook order and uses its own project environment, which may differ from the selected kernel.
 
-Code cells use a full-width darker background with a blue bar beside the active cell. Subtle dividers mark the top and bottom of each code cell, with its outputs grouped underneath and aligned with the code text.
+## Kernel
 
-## Testing
+Each notebook has its own local Python session. Only run notebooks and interpreters you trust. Code runs with your usual file and network permissions.
 
-Run tests/integration.py with the private environment's Python to exercise local kernels, interrupt, restart, failure recovery, rich output, copying, saving and conflict handling in a temporary directory.
+**Use Cellar’s bundled Python**
+
+1. Open a notebook and choose **Cellar: Select Python Kernel** from the Command Palette.
+2. Select **Cellar • bundled Python**. It includes pandas and Matplotlib.
+3. Press `Ctrl+Enter` to run a cell or choose **Cellar: Run All** to run the demo. The kernel starts on the first run.
+
+**Use your project’s Python**
+
+Activate your project’s virtual environment and install `ipykernel` in it.
+
+```sh
+python -m pip install ipykernel
+```
+
+Choose **Cellar: Select Python Kernel** and pick the project interpreter. If it isn’t listed, browse to its executable, such as `.venv/bin/python` on macOS. Install any packages your notebook imports in that same environment.
+
+Cells share variables until you restart, switch or shut down the kernel. Closing the notebook also stops the session. Saved outputs and execution counts can remain visible after a restart, so rerun earlier cells to recreate their variables.
+
+## Development
+
+Work in the `Packages/Cellar` checkout created during installation. Save open notebooks before reloading the plugin. To check a UI change, restart Sublime Text, reopen the demo and try running, editing and saving a copy.
+
+| Files | Responsibility |
+| --- | --- |
+| [cellar.py](cellar.py) | Sublime commands, notebook views and communication with the helper. |
+| [model.py](model.py) | Notebook cells and their mapping to buffer regions. |
+| [backend/worker.py](backend/worker.py) | Kernel discovery, execution and notebook file handling. |
+| [backend/setup_env.py](backend/setup_env.py) and [requirements.txt](backend/requirements.txt) | Private environment setup and dependencies. |
+| [notebook_lsp.py](notebook_lsp.py) | Pyrefly integration. |
+| [Default.sublime-commands](Default.sublime-commands) and [Default.sublime-keymap](Default.sublime-keymap) | Command Palette entries and keyboard shortcuts. |
+
+After **Set Up** finishes, run the unit and integration tests from the repository root. On macOS, use the Python interpreter Cellar installed alongside the Packages directory.
+
+```sh
+PYTHON="$HOME/Library/Application Support/Sublime Text/Cellar/environment/bin/python"
+"$PYTHON" -m unittest discover -s tests
+"$PYTHON" tests/integration.py
+```
+
+The integration test starts local kernels and uses a temporary directory to check execution, interruption, restart, rich output, saving and file conflicts.
