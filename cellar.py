@@ -1,5 +1,7 @@
 """Cellar • Jupyter notebooks for Sublime Text 4."""
 
+import base64
+import functools
 import hashlib
 import html
 import json
@@ -7,9 +9,11 @@ import os
 import queue
 import re
 import shutil
+import struct
 import subprocess
 import threading
 import uuid
+import zlib
 from pathlib import Path
 
 import sublime
@@ -250,14 +254,13 @@ def code_scheme(name, source, bg, stripe):
     else:
         return
     scheme["globals"].update(
-        # Native rows form the cells. The gutter and space around block
-        # phantoms share one canvas, including Sublime's built-in margins.
-        background=bg,
-        gutter=bg,
+        # Inline spacers and the execution prompt inherit the view background.
+        background=source,
+        gutter=blend(source, bg, 0.6),
         line_highlight=blend(bg, source, 0.45),
         line_diff_added=stripe,
         line_diff_modified=stripe,
-        fold_marker=bg,
+        fold_marker=source,
     )
     scheme["rules"].append(
         dict(scope="text.cellar source.python, meta.cell-code.cellar", background=source)
@@ -295,7 +298,26 @@ def apply_scheme(view):
             view.settings().set("color_scheme", path)
 
 
-def execution_badge(cell, running=False, queued=False, failed=False):
+@functools.lru_cache(maxsize=512)
+def solid_image(width, height, fill):
+    def chunk(tag, b):
+        return struct.pack(">I", len(b)) + tag + b + struct.pack(">I", zlib.crc32(tag + b))
+
+    row = bytes(1) + bytes.fromhex(fill[1:7]) * width
+    data = (
+        bytes.fromhex("89504e470d0a1a0a")
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(row * height))
+        + chunk(b"IEND", b"")
+    )
+    return '<img width="%s" height="%s" src="data:image/png;base64,%s">' % (
+        width,
+        height,
+        base64.b64encode(data).decode(),
+    )
+
+
+def execution_badge(cell, width, em, running=False, queued=False, failed=False):
     count = cell.get("execution_count")
     outputs = cell.get("outputs", [])
     number = str(count) if isinstance(count, int) else "–"
@@ -307,12 +329,16 @@ def execution_badge(cell, running=False, queued=False, failed=False):
     elif failed or any(out.get("output_type") == "error" for out in outputs):
         label, color = f"[{number}] ✕", "var(--redish)"
     elif count is not None:
-        label, color = f"[{number}] ✓", "color(var(--foreground) alpha(0.68))"
+        label, color = f"[{number}] ✓", "var(--greenish)"
     elif outputs:
         label = "[–] Saved output"
     else:
         label = "[&nbsp;]"
-    return f'<span style="font-size:0.75rem;color:{color}">{label}&nbsp;&nbsp;</span>'
+    # Inline minihtml sizes to its contents. Reserve room for the label
+    # and Sublime's inline margins at the right of the spacer row.
+    chars = len(html.unescape(label))
+    left = max(0, int(width - em * (2.5 + chars * 0.78)))
+    return f'<body style="margin:0;padding:0 0 0 {left}px;font-size:0.78rem;color:{color}">{label}</body>'
 
 
 class Notebook:
@@ -353,7 +379,7 @@ class Notebook:
         # Reserve the change stripe in both modes so the gutter width stays fixed.
         self.view.settings().set("mini_diff", pref("keyboard") == "jupyter")
         self.view.settings().set("fold_buttons", False)
-        self.view.settings().set("margin", 5)
+        self.view.settings().set("margin", 0)
 
     def set_notebook_path(self):
         settings = self.view.settings()
@@ -594,17 +620,9 @@ class Notebook:
         if self.invalid:
             v.set_reference_document(self.body())
             self.marker_state = None
-            v.erase_regions("cellar.prompts")
-            v.erase_regions("cellar.final_prompt")
             self.phantoms.update([])
             return
         result = []
-        # Annotations inherit a left edge. Match it to the native row beneath
-        # it. At EOF there is no newline for the syntax engine to shade.
-        prompts = {
-            "cellar.prompts": (self.source_bg, [], []),
-            "cellar.final_prompt": (self.canvas, [], []),
-        }
         self.visible_keys = set()
         tables = set()
         style = v.style()
@@ -618,7 +636,10 @@ class Notebook:
             if width > 1 and em > 0:
                 v.settings().set("wrap_width", (width - 1.1) / em)
             self.metrics = metrics
-        theme["width"] = max(1, self.metrics[0] - 32)
+        inset = max(4, round(v.em_width() * 0.6))
+        # Sublime adds margins on both sides of each inline phantom.
+        output_inset = inset + 10
+        theme["width"] = max(1, self.metrics[0] - max(32, output_inset + 12))
         columns = self.preview_columns()
         previews = {}
         if self.markdown_previews:
@@ -645,7 +666,14 @@ class Notebook:
                     )
             self.markdown_previews = {k: self.markdown_previews[k] for k in previews}
 
-        def block(pt, content, key):
+        # Inline phantoms supply their own side margins. Keep indentation
+        # visual so the Python source and LSP column offsets stay intact.
+        pad = f'<body style="margin:0;padding:0 0 0 {inset}px;font-size:1px">&nbsp;</body>'
+        edge = blend(self.canvas, style["foreground"], 0.125)
+        width = max(1, self.metrics[0] - 1)
+        rule = solid_image(width, 1, edge)
+
+        def block(pt, content, key, top=False, bottom=False):
             def click(href):
                 if href.lower().startswith(("https://", "http://")):
                     sublime.run_command("open_url", {"url": href})
@@ -656,11 +684,21 @@ class Notebook:
                     self.table_anchors[key, int(index)] = int(anchor)
                     self.schedule()
 
-            result.append(
-                sublime.Phantom(
-                    R(pt), "<body>" + CSS + content + "</body>", sublime.LAYOUT_BLOCK, click
+            panel = content
+            if top or bottom:
+                # Share one panel across adjacent cells. Its outer rules
+                # frame the code without drawing a seam under the output.
+                border = '<div style="font-size:1px">' + rule + "</div>"
+                panel = (
+                    f'<div style="background-color:{self.canvas}">'
+                    + (border if top else "")
+                    + content
+                    + (border if bottom else "")
+                    + "</div>"
                 )
-            )
+            result.append(sublime.Phantom(
+                R(pt), "<body>" + CSS + panel + "</body>", sublime.LAYOUT_BLOCK, click
+            ))
 
         for k, head, start, end in self.model.parts:
             cell = self.model.cells[k]
@@ -677,17 +715,13 @@ class Notebook:
                     v.set_reference_document(reference)
                     self.marker_state = state
             if code:
-                # Reuse the bottom spacer so the prompt never shifts source or outputs.
+                for line in v.lines(R(start, end + 1)):
+                    result.append(sublime.Phantom(R(line.begin()), pad, sublime.LAYOUT_INLINE))
                 badge = execution_badge(
-                    cell,
-                    self.running == k,
-                    k in self.queued,
-                    k in self.failed,
+                    cell, self.metrics[0], self.metrics[2],
+                    self.running == k, k in self.queued, k in self.failed,
                 )
-                group = "cellar.final_prompt" if end + 1 == v.size() else "cellar.prompts"
-                _, rows, labels = prompts[group]
-                rows.append(R(end + 1))
-                labels.append(badge)
+                result.append(sublime.Phantom(R(end + 1), badge, sublime.LAYOUT_INLINE))
             outputs = [] if k in self.folded else cell.get("outputs", [])
             sections = []
             for j, out in enumerate(outputs[:40]):
@@ -751,22 +785,18 @@ class Notebook:
                 sections.append(
                     '<div class="result">Showing first 40 outputs. All outputs are saved.</div>'
                 )
-            if sections:
-                block(end + 1, "".join(sections), k)
-            elif code and end + 2 < v.size() and v.substr(end + 2) == LANGUAGE["code"]:
-                block(end + 1, '<div style="font-size:0.45rem">&nbsp;</div>', k)
+            next_code = end + 2 < v.size() and v.substr(end + 2) == LANGUAGE["code"]
+            if code or next_code or sections:
+                content = "".join(sections)
+                if content:
+                    content = f'<div style="padding-left:{output_inset}px">' + content + "</div>"
+                elif code and next_code:
+                    content = '<div style="font-size:0.48rem">&nbsp;</div>'
+                block(end + 1, content, k, top=code, bottom=next_code)
         for state in (self.table_anchors, self.table_images):
             for slot in state.keys() - tables:
                 del state[slot]
         self.cache = {key: self.cache[key] for key in self.visible_keys}
-        for group, (color, rows, labels) in prompts.items():
-            if rows:
-                v.add_regions(
-                    group, rows, flags=sublime.DRAW_NO_FILL | sublime.DRAW_NO_OUTLINE,
-                    annotations=labels, annotation_color=color,
-                )
-            else:
-                v.erase_regions(group)
         self.phantoms.update(result)
         if v.settings().get("cellar_command") and getattr(self, "align_pending", False):
             self.align_pending = False
