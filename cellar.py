@@ -712,21 +712,13 @@ class Notebook:
             code = cell["cell_type"] == "code"
             markdown = cell["cell_type"] == "markdown"
             selected = k == self.active_cell and v.is_read_only()
-            inline_marker = selected and not v.settings().get("gutter")
             if k in previews:
-                # Reserve the border on inactive previews to keep wrapping stable.
-                color = self.marker_color if inline_marker else self.source_bg
                 preview = (
-                    f'<div style="padding-top:1rem;border-left:3px solid {color}">'
-                    f'<div class="cellmd" style="padding-left:{output_inset - 7}px">{previews[k]}</div></div>'
+                    f'<div style="padding-top:1rem">'
+                    f'<div class="cellmd" style="padding-left:{output_inset - 4}px">{previews[k]}</div></div>'
                 )
                 panel_phantom(head, MARKDOWN_STYLE + preview, k, layout=sublime.LAYOUT_INLINE)
-            if inline_marker:
-                height = int(v.line_height())
-                mark = solid_image(3, height if code or markdown else max(4, int(height * 0.6)), self.marker_color)
-                if k not in previews:
-                    result.append(sublime.Phantom(R(head), "<body>" + mark + "</body>", sublime.LAYOUT_INLINE))
-            elif selected:
+            if selected and v.settings().get("gutter"):
                 # The scratch view's native change stripe covers every visual
                 # row, including soft wraps. Only the reference omits the cell.
                 state = (k, v.change_count())
@@ -735,19 +727,18 @@ class Notebook:
                     reference = v.substr(R(0, head)) + "\u2064" + v.substr(R(end + 1, v.size()))
                     v.set_reference_document(reference)
                     self.marker_state = state
-            if code or markdown:
-                # Replace part of the existing spacer so selection never shifts the text.
-                spacer = pad
-                badge_width = self.metrics[0]
-                if inline_marker:
-                    spacer = f'<body style="margin:0;padding-right:{inset + 1 - 3}px;">{mark}</body>'
-                    result.append(sublime.Phantom(R(end + 1), "<body>" + mark + "</body>", sublime.LAYOUT_INLINE))
-                    badge_width -= 12  # 3px stripe plus the inline phantom margins
-                if k not in previews:
-                    for line in v.lines(R(start, end + 1)):
-                        result.append(sublime.Phantom(R(line.begin()), spacer, sublime.LAYOUT_INLINE))
-                        if markdown and not line.empty():
-                            markdown_lines.append((line, spacer))
+            if (code or markdown) and k not in previews:
+                for line in v.lines(R(start, end + 1)):
+                    result.append(sublime.Phantom(R(line.begin()), pad, sublime.LAYOUT_INLINE))
+                    if markdown and not line.empty():
+                        markdown_lines.append((line, pad))
+            badge_width = self.metrics[0]
+            if selected and not v.settings().get("gutter"):
+                # Use the existing footer on every cell, including folded Markdown.
+                left = output_inset - 4
+                dot = f'<body style="margin:0;padding-left:{left}px;font-size:0.9rem;color:{self.marker_color}">●</body>'
+                result.append(sublime.Phantom(R(end + 1), dot, sublime.LAYOUT_INLINE))
+                badge_width -= left + 9 + round(self.metrics[2] * 0.9)
             if code:
                 badge = execution_badge(
                     cell, badge_width, self.metrics[2],
@@ -830,8 +821,7 @@ class Notebook:
                 del state[slot]
         self.cache = {key: self.cache[key] for key in self.visible_keys}
         self.phantoms.update(result)
-        state = (v.change_count(), metrics, self.active_cell, v.is_read_only(),
-                 self.source_bg, self.marker_color, tuple(v.folded_regions()), v.settings().get("gutter"))
+        state = (v.change_count(), metrics, self.source_bg, tuple(v.folded_regions()))
         if state != getattr(self, "wrap_state", None):
             self.pad_markdown_wraps(markdown_lines, output_inset)
             self.wrap_state = state
