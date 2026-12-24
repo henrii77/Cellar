@@ -263,11 +263,12 @@ def code_scheme(name, source, bg, stripe):
         line_highlight=blend(bg, source, 0.45),
         line_diff_added=stripe,
         line_diff_modified=stripe,
-        fold_marker=source,
+        fold_marker=bg,
     )
     scheme["rules"].append(
         dict(scope="text.cellar source.python, meta.cell-code.cellar", background=source)
     )
+    scheme["rules"].append(dict(scope="meta.cell-markdown.cellar", background=bg))
     return scheme
 
 
@@ -663,7 +664,7 @@ class Notebook:
                 ):
                     self.edit_markdown(key)
                     continue
-                # Fold the leading newline too so the preview occupies the header row.
+                # Fold the leading newline so only the header and footer rows remain.
                 region = R(start - 1, end)
                 if (start - 1, end) in folds or v.fold(region):
                     previews[key] = fill_equations(
@@ -706,18 +707,31 @@ class Notebook:
                 R(pt), "<body>" + CSS + panel + "</body>", layout, click
             ))
 
+        left = output_inset - 4
+        dot = f'<span style="font-size:0.9rem;color:{self.marker_color}">●</span>'
         markdown_lines = []
         for k, head, start, end in self.model.parts:
             cell = self.model.cells[k]
             code = cell["cell_type"] == "code"
             markdown = cell["cell_type"] == "markdown"
             selected = k == self.active_cell and v.is_read_only()
+            show_dot = selected and not v.settings().get("gutter")
+            if markdown:
+                # Match the inline source inset on the blank header and footer rows.
+                result.append(sublime.Phantom(R(head), pad, sublime.LAYOUT_INLINE))
+                if not show_dot and k not in previews:
+                    result.append(sublime.Phantom(R(end + 1), pad, sublime.LAYOUT_INLINE))
             if k in previews:
+                # The footer is clear of the fold marker. Stretch even short previews
+                # across the view, leaving room for the inline margins and caret.
+                fill = solid_image(max(1, width - 10 - left - round(v.em_width())), 1, self.canvas)
                 preview = (
-                    f'<div style="padding-top:1rem">'
-                    f'<div class="cellmd" style="padding-left:{output_inset - 4}px">{previews[k]}</div></div>'
+                    f'<div style="margin-left:{left}px;background-color:{self.canvas}">'
+                    f'<div class="cellmd" style="padding-left:0">{previews[k]}</div>'
+                    f'<div>{dot if show_dot else "&nbsp;"}</div>'
+                    f'<div style="font-size:1px">{fill}</div></div>'
                 )
-                panel_phantom(head, MARKDOWN_STYLE + preview, k, layout=sublime.LAYOUT_INLINE)
+                panel_phantom(end + 1, MARKDOWN_STYLE + preview, k, layout=sublime.LAYOUT_INLINE)
             if selected and v.settings().get("gutter"):
                 # The scratch view's native change stripe covers every visual
                 # row, including soft wraps. Only the reference omits the cell.
@@ -733,11 +747,12 @@ class Notebook:
                     if markdown and not line.empty():
                         markdown_lines.append((line, pad))
             badge_width = self.metrics[0]
-            if selected and not v.settings().get("gutter"):
-                # Use the existing footer on every cell, including folded Markdown.
-                left = output_inset - 4
-                dot = f'<body style="margin:0;padding-left:{left}px;font-size:0.9rem;color:{self.marker_color}">●</body>'
-                result.append(sublime.Phantom(R(end + 1), dot, sublime.LAYOUT_INLINE))
+            if show_dot and k not in previews:
+                inset_style = f"margin:0;padding-left:{left}px"
+                if markdown:
+                    inset_style = f"margin:0 0 0 {left}px;background-color:{self.canvas}"
+                footer = f'<body style="{inset_style};font-size:0.9rem;color:{self.marker_color}">●</body>'
+                result.append(sublime.Phantom(R(end + 1), footer, sublime.LAYOUT_INLINE))
                 badge_width -= left + 9 + round(self.metrics[2] * 0.9)
             if code:
                 badge = execution_badge(
@@ -821,7 +836,7 @@ class Notebook:
                 del state[slot]
         self.cache = {key: self.cache[key] for key in self.visible_keys}
         self.phantoms.update(result)
-        state = (v.change_count(), metrics, self.source_bg, tuple(v.folded_regions()))
+        state = (v.change_count(), metrics, self.canvas, tuple(v.folded_regions()))
         if state != getattr(self, "wrap_state", None):
             self.pad_markdown_wraps(markdown_lines, output_inset)
             self.wrap_state = state
@@ -849,7 +864,7 @@ class Notebook:
                 x, previous_y = v.text_to_layout(start)
                 remaining = width - x
                 if previous_y < y and remaining >= padding:
-                    gap = solid_image(int(remaining) - 11, 1, self.source_bg)
+                    gap = solid_image(int(remaining) - 11, 1, self.canvas)
                     v.add_phantom("cellar.wrap", R(start), "<body>" + gap + "</body>", sublime.LAYOUT_INLINE)
                 v.add_phantom("cellar.wrap", R(start), spacer, sublime.LAYOUT_INLINE)
                 y += height
