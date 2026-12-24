@@ -320,7 +320,7 @@ def solid_image(width, height, fill):
     )
 
 
-def execution_badge(cell, width, em, running=False, queued=False, failed=False):
+def execution_badge(cell, left, running=False, queued=False, failed=False):
     count = cell.get("execution_count")
     outputs = cell.get("outputs", [])
     number = str(count) if isinstance(count, int) else "–"
@@ -337,10 +337,6 @@ def execution_badge(cell, width, em, running=False, queued=False, failed=False):
         label = "[–] Saved output"
     else:
         label = "[&nbsp;]"
-    # Inline minihtml sizes to its contents. Reserve room for the label
-    # and Sublime's inline margins at the right of the spacer row.
-    chars = len(html.unescape(label))
-    left = max(0, int(width - em * (2.5 + chars * 0.78)))
     return f'<body style="margin:0;padding:0 0 0 {left}px;font-size:0.78rem;color:{color}">{label}</body>'
 
 
@@ -624,6 +620,7 @@ class Notebook:
             v.set_reference_document(self.body())
             self.marker_state = None
             v.erase_phantoms("cellar.wrap")
+            v.erase_phantoms("cellar.active")
             self.wrap_state = None
             self.phantoms.update([])
             return
@@ -679,6 +676,8 @@ class Notebook:
         width = max(1, self.metrics[0] - 1)
         rule = solid_image(width, 1, edge)
 
+        active_panel = []
+
         def panel_phantom(pt, content, key, top=False, bottom=False, layout=sublime.LAYOUT_BLOCK):
             def click(href):
                 if href.lower().startswith(("https://", "http://")):
@@ -702,16 +701,23 @@ class Notebook:
                     + (border if bottom else "")
                     + "</div>"
                 )
-            result.append(sublime.Phantom(
+            # Attach the active output last. A later inline marker would be
+            # vertically centered over the output plus the execution row.
+            target = active_panel if active and layout == sublime.LAYOUT_BLOCK else result
+            target.append(sublime.Phantom(
                 R(pt), "<body>" + CSS + panel + "</body>", layout, click
             ))
 
         markdown_lines = []
+        dot_point = None
         for k, head, start, end in self.model.parts:
             cell = self.model.cells[k]
             code = cell["cell_type"] == "code"
             markdown = cell["cell_type"] == "markdown"
             selected = k == self.active_cell and v.is_read_only()
+            active = selected and not v.settings().get("gutter")
+            if active:
+                dot_point = end + 1
             if k in previews:
                 preview = (
                     f'<div style="padding-top:1rem">'
@@ -732,16 +738,9 @@ class Notebook:
                     result.append(sublime.Phantom(R(line.begin()), pad, sublime.LAYOUT_INLINE))
                     if markdown and not line.empty():
                         markdown_lines.append((line, pad))
-            badge_width = self.metrics[0]
-            if selected and not v.settings().get("gutter"):
-                # Use the existing footer on every cell, including folded Markdown.
-                left = output_inset - 4
-                dot = f'<body style="margin:0;padding-left:{left}px;font-size:0.9rem;color:{self.marker_color}">●</body>'
-                result.append(sublime.Phantom(R(end + 1), dot, sublime.LAYOUT_INLINE))
-                badge_width -= left + 9 + round(self.metrics[2] * 0.9)
             if code:
                 badge = execution_badge(
-                    cell, badge_width, self.metrics[2],
+                    cell, output_inset - 4,
                     self.running == k, k in self.queued, k in self.failed,
                 )
                 result.append(sublime.Phantom(R(end + 1), badge, sublime.LAYOUT_INLINE))
@@ -820,11 +819,21 @@ class Notebook:
             for slot in state.keys() - tables:
                 del state[slot]
         self.cache = {key: self.cache[key] for key in self.visible_keys}
+        v.erase_phantoms("cellar.active")
         self.phantoms.update(result)
         state = (v.change_count(), metrics, self.source_bg, tuple(v.folded_regions()))
         if state != getattr(self, "wrap_state", None):
             self.pad_markdown_wraps(markdown_lines, output_inset)
             self.wrap_state = state
+        if dot_point is not None:
+            # Measure after laying out the badge, which varies with execution state.
+            x, _ = v.text_to_layout(dot_point)
+            left = int(width - x - 3 * v.em_width() - 10)
+            if left >= 0:
+                dot = f'<body style="margin:0;padding-left:{left}px;font-size:0.9rem;color:{self.marker_color}">●</body>'
+                v.add_phantom("cellar.active", R(dot_point), dot, sublime.LAYOUT_INLINE)
+        for panel in active_panel:
+            v.add_phantom("cellar.active", panel.region, panel.content, panel.layout, panel.on_navigate)
         if v.settings().get("cellar_command") and getattr(self, "align_pending", False):
             self.align_pending = False
             self.align_cell()
@@ -1584,6 +1593,7 @@ def plugin_unloaded():
     for d in list(BOOKS.values()):
         if d.view.is_valid():
             d.view.erase_phantoms("cellar.wrap")
+            d.view.erase_phantoms("cellar.active")
             d.view.reset_reference_document()
             d.marker_state = None
             d.backup()
