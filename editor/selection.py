@@ -9,7 +9,7 @@ def focus(doc, k, scroll=True):
     # show() unfolds a region when asked to reveal a point inside it.
     # The end boundary still belongs to this cell and keeps its preview folded.
     _, _, start, end = next(part for part in doc.model.parts if part[0] == k)
-    pos = end if k in doc.markdown_previews else start
+    pos = end + 1 if k in doc.markdown_previews else start
     doc.view.sel().clear()
     doc.view.sel().add(R(pos))
     doc.last_caret = pos

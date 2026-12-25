@@ -75,6 +75,12 @@ class Layout:
         return self.margin - INLINE - 1 - ceil(self.em)
 
     @property
+    def preview_width(self):
+        # Leave caret space after the folded source or Sublime wraps the
+        # inline preview to its own row, adding a full blank line.
+        return max(1, self.width - ceil(self.em) - 1)
+
+    @property
     def output_width(self):
         return max(1, self.right - self.text_left - INLINE - 11)
 
@@ -90,10 +96,6 @@ class Layout:
     @property
     def stripe_width(self):
         return min(3, self.origin - self.stripe_left) if self.stripe else 0
-
-    @property
-    def fold_spacer(self):
-        return max(1, self.total - round(2 * self.em) - INLINE - 1 - ceil(self.em))
 
 
 def wrap_position(prefix, limit):

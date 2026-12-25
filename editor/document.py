@@ -549,7 +549,7 @@ def check_style(d):
     elif d.markdown_previews:
         folds = {(r.begin(), r.end()) for r in v.folded_regions()}
         if any(
-            k in d.markdown_previews and (start - 1, end) not in folds
+            k in d.markdown_previews and (start - 1, end + 1) not in folds
             for k, _, start, end in d.model.parts
         ):
             d.schedule()

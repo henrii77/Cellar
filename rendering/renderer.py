@@ -72,7 +72,9 @@ class Renderer:
             ):
                 d.edit_markdown(key)
                 continue
-            if (start - 1, end) in folds or v.fold(R(start - 1, end)):
+            # Fold the trailing newline too, so the preview occupies the
+            # footer row without leaving a separate line for the fold marker.
+            if (start - 1, end + 1) in folds or v.fold(R(start - 1, end + 1)):
                 visible[key] = source
         d.markdown_previews = visible
 
@@ -264,17 +266,24 @@ class Renderer:
                 )
                 d.marker_state = state
 
+        # A preview follows the clipped native fold marker. Its width and
+        # left inset already exclude the marker's two columns.
+        inset = g.fold if plan.preview else 0
+        origin = g.origin - inset
+        stripe_left = g.stripe_left - inset
+
         def stripe(body):
             if not active:
                 return body
             return (
-                f'<div style="margin-left:{g.stripe_left}px;border-left:{g.stripe_width}px solid '
+                f'<div style="margin-left:{stripe_left}px;border-left:{g.stripe_width}px solid '
                 f'{d.marker_color};padding-left:{g.origin - g.stripe_left - g.stripe_width}px">{body}</div>'
             )
 
         top = g.top if head == 0 else 0
         canvas_style = f"background-color:{d.canvas};margin-right:-{INLINE + 1}px"
-        canvas_width = f'<div style="font-size:1px">{rect(g.total, 1, d.canvas)}</div>'
+        width = g.preview_width if plan.preview else g.total
+        canvas_width = f'<div style="font-size:1px">{rect(width, 1, d.canvas)}</div>'
 
         def inline(pt, body, click=None):
             panels.append(sublime.Phantom(R(pt), body, sublime.LAYOUT_INLINE, click))
@@ -282,21 +291,22 @@ class Renderer:
         def panel(pt, body):
             inline(
                 pt,
-                f'<body style="{canvas_style};padding-top:{top if pt == head else 0}px">{CSS}{body}{canvas_width}</body>',
+                f'<body style="{canvas_style};padding-top:{top if plan.preview else 0}px">{CSS}{body}{canvas_width}</body>',
                 lambda href: self.navigate(key, href),
             )
 
         stroke = rect(1, g.height, self.edge)
-        margin = f"margin:0 {g.margin}px 0 {0 if active else g.origin}px;"
+        margin = f"margin:0 {g.margin}px 0 {0 if active else origin}px;"
         spacer = None
         if plan.preview or not cell.get("outputs") or plan.folded:
             self.outputs.dependencies[key] = set()
         if plan.preview:
-            preview = f'<div class="cellmd" style="{margin}padding:{g.padding + 1}px">{self.markdown(plan)}</div>'
-            panel(head, STYLE + stripe(preview))
-            fold = R(head, end)
-            inline(end, f"<body>{rect(g.fold_spacer, g.height, d.canvas)}</body>")
-            footer = "<div>&nbsp;</div>"
+            preview = (
+                f'<div class="cellmd" style="{margin}padding:0 {g.padding + 1}px 0.2rem">'
+                f'{self.markdown(plan)}</div>'
+            )
+            fold = R(head, end + 1)
+            footer = STYLE + stripe(preview)
         else:
             left = rect(g.origin, g.height, d.canvas)
             if active:

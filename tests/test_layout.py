@@ -23,6 +23,13 @@ class Geometry(unittest.TestCase):
                     self.assertAlmostEqual(center * em + size / 2, g.total + INLINE)
                     self.assertLessEqual(g.right + 1 + g.tail + INLINE + em, g.total)
 
+    def test_preview_fits_beside_fold_marker_and_caret(self):
+        for width in (375, 960, 1905):
+            for em in (7, 10.8, 16.8, 19.2):
+                g = Layout.measure(width, 25, em, True, {})
+                self.assertLess(g.fold + g.preview_width + em, g.total)
+                self.assertGreaterEqual(g.preview_width, g.inner)
+
     def test_top_padding_does_not_move_horizontal_edges(self):
         custom = Layout.measure(720, 20, 9, False, {"notebook_top_padding": 0})
         self.assertEqual(custom.top, 0)

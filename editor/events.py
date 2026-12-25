@@ -85,10 +85,12 @@ class CellarEvents(sublime_plugin.EventListener):
                 for idx, (key, head, start, end) in enumerate(parts):
                     following = parts[idx + 1][1] if idx + 1 < len(parts) else v.size() + 1
                     if head <= pt < following:
-                        if start <= pt <= end:
-                            if key in d.markdown_previews and pt < end and v.is_read_only():
+                        if key in d.markdown_previews and v.is_read_only():
+                            if pt != end + 1:
                                 d.focus(key, scroll=False)
                                 d.schedule()
+                            break
+                        if start <= pt <= end:
                             break
                         if pt < start:
                             target = parts[idx - 1][3] if prev >= start and idx else start
