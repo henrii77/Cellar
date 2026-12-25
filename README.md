@@ -4,6 +4,8 @@ Edit and run Jupyter notebooks in Sublime Text. Cellar supports local Python ker
 
 ![Cellar in Sublime Text showing Python cells and a pandas DataFrame](docs/images/cellar-notebook.png)
 
+Explore [Bike Share.ipynb](examples/Bike%20Share.ipynb) for a worked example with pandas, Matplotlib, Markdown tables and an equation.
+
 ## Installation
 
 Cellar has been tested on macOS with Sublime Text 4 build 4215 and its Python 3.14 plugin host. Install Python 3 on your PATH and either `uv` or Python 3.10+ with `pip` and `venv`.
@@ -26,6 +28,7 @@ Open **Tools → Command Palette** (`⌘⇧P` on macOS) and type `Cellar`. Each 
 | Settings | Edit Cellar preferences alongside the defaults. |
 | Key Bindings | View Cellar shortcuts alongside your own key bindings. |
 | New Notebook | Create a blank notebook. |
+| Rebuild View | Redraw the notebook while keeping the kernel running. |
 | Open Notebook… | Choose an existing notebook. |
 | Recover Draft… | Reopen an unsaved draft stored on this computer. |
 | Save Notebook | Save cells, outputs and metadata to the notebook file. |
@@ -54,7 +57,7 @@ Open **Tools → Command Palette** (`⌘⇧P` on macOS) and type `Cellar`. Each 
 
 ## Keybinds
 
-Cellar opens in **navigation mode** with the default Jupyter keys. The dot at the lower right marks the selected cell. Press `Enter` to edit its text and `Esc` to return to navigation.
+Cellar opens in **navigation mode** with the default Jupyter keys. A vertical stripe on the left marks the selected cell. Press `Enter` to edit its text and `Esc` to return to navigation.
 
 The tables use macOS key names. `Option` is `Alt`. Press keys joined by `+` together and keys separated by spaces in sequence.
 
