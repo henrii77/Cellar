@@ -476,7 +476,10 @@ class Notebook:
         self.align_cell()
 
     def focus(self, k, scroll=True):
-        pos = next(start for key, _, start, _ in self.model.parts if key == k)
+        # show() unfolds a region when asked to reveal a point inside it.
+        # The end boundary still belongs to this cell and keeps its preview folded.
+        _, _, start, end = next(part for part in self.model.parts if part[0] == k)
+        pos = end if k in self.markdown_previews else start
         self.view.sel().clear()
         self.view.sel().add(R(pos))
         self.last_caret = pos
@@ -1494,10 +1497,13 @@ class CellarEvents(sublime_plugin.EventListener):
                 d.last_caret = pt
                 # Step across the non-editable spacer rows as one unit.
                 parts = d.model.parts
-                for idx, (_, head, start, end) in enumerate(parts):
+                for idx, (key, head, start, end) in enumerate(parts):
                     following = parts[idx + 1][1] if idx + 1 < len(parts) else v.size() + 1
                     if head <= pt < following:
                         if start <= pt <= end:
+                            if key in d.markdown_previews and pt < end and v.is_read_only():
+                                d.focus(key, scroll=False)
+                                d.schedule()
                             break
                         if pt < start:
                             target = parts[idx - 1][3] if prev >= start and idx else start
@@ -1664,6 +1670,12 @@ def refresh_layout():
             ):
                 refresh_scheme(d)
                 d.schedule()
+            # Sublime may also reveal a fold without an explicit unfold command.
+            if d.markdown_previews:
+                folds = {(r.begin(), r.end()) for r in v.folded_regions()}
+                if any(k in d.markdown_previews and (start - 1, end) not in folds
+                       for k, _, start, end in d.model.parts):
+                    d.schedule()
             if (getattr(d, "metrics", None) != d.layout_metrics()
                     or getattr(d, "viewport_height", None) != int(v.viewport_extent()[1])):
                 d.schedule()
