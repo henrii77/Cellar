@@ -41,7 +41,9 @@ def parse_markdown(source):
             r"(?<![\\$])(\$\$(?:[^$]|(?<=\\)\$)+?\$\$"
             r"|\$(?![\s$])(?:[^$\n]|(?<=\\)\$)+?(?<![\s\\])\$(?![\d$]))"
         )
-        priority = 6
+        # Match Marko's Literal and CodeSpan precedence. The outer span wins,
+        # preserving LaTeX escapes inside math and literal math inside code.
+        priority = 7
 
     extensions = MarkoExtension(elements=[Equation, Table, TableRow, TableCell, Url])
     return Markdown(extensions=[extensions]).parse(source)

@@ -24,11 +24,10 @@ class Layout:
     stripe: bool
 
     @classmethod
-    def measure(cls, width, height, em, preview, settings):
+    def measure(cls, width, height, em, fold_width, settings):
         width = max(1, int(width))
         margin = min(width // 4, pixels(settings.get("cell_margin"), 24))
         padding = min(width // 6, pixels(settings.get("cell_padding"), 16))
-        # A native fold indicator occupies two columns before the first phantom.
         return cls(
             width,
             max(1, round(height)),
@@ -36,7 +35,7 @@ class Layout:
             pixels(settings.get("notebook_top_padding"), 24),
             margin,
             max(INLINE, padding),
-            ceil(2 * em) if preview else 0,
+            ceil(fold_width),
             bool(settings.get("cell_border", True)),
             settings.get("active_cell_indicator", "stripe") == "stripe",
         )
@@ -76,9 +75,16 @@ class Layout:
 
     @property
     def preview_width(self):
-        # Leave caret space after the folded source or Sublime wraps the
-        # inline preview to its own row, adding a full blank line.
-        return max(1, self.width - ceil(self.em) - 1)
+        # Reserve both native inline insets as well as the caret. Otherwise
+        # the marker can wrap onto a dark row at some font sizes.
+        return max(1, self.width - 2 * INLINE - ceil(self.em) - 1)
+
+    @property
+    def preview_content_width(self):
+        return max(
+            1,
+            min(self.output_width - 16, self.preview_width - 2 * (self.margin + self.padding + 1)),
+        )
 
     @property
     def output_width(self):

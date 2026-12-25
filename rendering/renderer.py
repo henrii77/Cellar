@@ -37,11 +37,19 @@ class Renderer:
     def measure(self):
         v = self.view
         current_fold = max(0, -v.settings().get("margin", -INLINE) - INLINE)
+        # Sublime's fold icon changes in discrete steps with the font size.
+        # The folded endpoint gives its actual advance before the preview.
+        fold_width = 0
+        if self.doc.markdown_previews:
+            for key, _, _, end in self.doc.model.parts:
+                if key in self.doc.markdown_previews:
+                    fold_width = v.text_to_layout(end + 1)[0]
+                    break
         return Layout.measure(
             v.viewport_extent()[0] - INLINE - current_fold,
             v.line_height(),
             v.em_width(),
-            bool(self.doc.markdown_previews),
+            fold_width,
             sublime.load_settings(SETTING),
         )
 
@@ -262,7 +270,7 @@ class Renderer:
                 plan.source,
                 layout.columns,
                 (
-                    max(1, layout.output_width - 16),
+                    layout.preview_content_width,
                     layout.em,
                     self.doc.canvas,
                     self.theme["foreground"],
@@ -270,7 +278,7 @@ class Renderer:
                 tuple(self.markdown_pages.get(plan.key, {}).items()),
             ),
             layout.columns,
-            max(1, layout.output_width - 16),
+            layout.preview_content_width,
             equation,
         )
 
@@ -290,7 +298,7 @@ class Renderer:
                 d.marker_state = state
 
         # A preview follows the clipped native fold marker. Its width and
-        # left inset already exclude the marker's two columns.
+        # left inset already exclude the marker's width.
         inset = g.fold if plan.preview else 0
         origin = g.origin - inset
         stripe_left = g.stripe_left - inset

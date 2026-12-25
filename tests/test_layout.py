@@ -11,8 +11,9 @@ class Geometry(unittest.TestCase):
     def test_frame_and_output_alignment(self):
         for width in (375, 960, 1905):
             for em in (7, 10.8, 16.8, 19.2):
-                for preview in (False, True):
-                    g = Layout.measure(width, 25, em, preview, {})
+                for fold in (0, 22, 30):
+                    g = Layout.measure(width, 25, em, fold, {})
+                    self.assertEqual(g.fold, fold)
                     self.assertEqual(g.top, 24)
                     self.assertEqual(g.text_left - g.fold, 41)
                     self.assertEqual(g.right - g.fold, width - 25)
@@ -25,22 +26,25 @@ class Geometry(unittest.TestCase):
 
     def test_preview_fits_beside_fold_marker_and_caret(self):
         for width in (375, 960, 1905):
-            for em in (7, 10.8, 16.8, 19.2):
-                g = Layout.measure(width, 25, em, True, {})
-                self.assertLess(g.fold + g.preview_width + em, g.total)
+            for em in (6, 7, 9, 10.8, 12, 16.8, 19.2):
+                g = Layout.measure(width, 25, em, 22, {})
+                self.assertLess(g.fold + g.preview_width + 2 * INLINE + em, g.total)
+                self.assertLessEqual(
+                    g.preview_content_width + 2 * (g.margin + g.padding + 1), g.preview_width
+                )
                 self.assertGreaterEqual(g.preview_width, g.inner)
 
     def test_top_padding_does_not_move_horizontal_edges(self):
-        custom = Layout.measure(720, 20, 9, False, {"notebook_top_padding": 0})
+        custom = Layout.measure(720, 20, 9, 0, {"notebook_top_padding": 0})
         self.assertEqual(custom.top, 0)
-        self.assertEqual(replace(custom, top=24), Layout.measure(720, 20, 9, False, {}))
+        self.assertEqual(replace(custom, top=24), Layout.measure(720, 20, 9, 0, {}))
 
     def test_unusual_settings(self):
         g = Layout.measure(
             72,
             0,
             0,
-            True,
+            22,
             {
                 "cell_margin": 2000,
                 "cell_padding": -42,
