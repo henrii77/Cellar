@@ -36,7 +36,7 @@ SIDE_MARGIN = 24
 # Sublime adds five pixels on either side of an inline phantom and
 # reserves five pixels after a right-aligned annotation.
 INLINE_MARGIN = 5
-CODE_PADDING = 16
+CELL_PADDING = 16
 SETTING = "Cellar.sublime-settings"
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 R = sublime.Region
@@ -633,7 +633,7 @@ class Notebook:
 
     def preview_columns(self):
         width, _, em = self.layout_metrics()
-        return max(1, int((width - 2 * SIDE_MARGIN - 32) / max(1, em)) - 2)
+        return max(1, int((width - 2 * (SIDE_MARGIN + CELL_PADDING)) / max(1, em)) - 2)
 
     def draw(self):
         self.redraw = False
@@ -657,15 +657,8 @@ class Notebook:
         theme = dict(foreground=style["foreground"], background=self.canvas)
         self.active_cell = self.current()
         metrics = self.layout_metrics()
-        if metrics != getattr(self, "metrics", None):
-            # Allow block outputs to cover the full canvas, including the margins.
-            width, _, em = metrics
-            if em > 0:
-                v.settings().set("wrap_width", max(1, (width + 2 * INLINE_MARGIN + 1) / em))
-            self.metrics = metrics
-        inset = SIDE_MARGIN + max(4, round(v.em_width() * 0.6))
-        # Sublime adds margins on both sides of each inline phantom.
-        output_inset = inset + 2 * INLINE_MARGIN
+        self.metrics = metrics
+        output_inset = SIDE_MARGIN + CELL_PADDING + INLINE_MARGIN + 1
         theme["width"] = max(1, self.metrics[0] - SIDE_MARGIN - output_inset - 12)
         columns = self.preview_columns()
         previews = {}
@@ -700,7 +693,7 @@ class Notebook:
         frame_width = max(1, self.metrics[0] - 2 * SIDE_MARGIN)
         height = max(1, round(v.line_height()))
         stroke = solid_image(1, height, edge)
-        padding = solid_image(CODE_PADDING - INLINE_MARGIN, height, self.source_bg)
+        padding = solid_image(CELL_PADDING - INLINE_MARGIN, height, self.source_bg)
         outside = solid_image(SIDE_MARGIN, height, self.canvas)
         margin = solid_image(SIDE_MARGIN - INLINE_MARGIN - 1, height, self.canvas)
         left_edge = f"<body>{outside}{stroke}{padding}</body>"
@@ -709,16 +702,14 @@ class Notebook:
             f'{stroke}{margin}</body>'
         )
         header = solid_image(frame_width, height, self.source_bg, edge)
-        # The header, footer and output backgrounds all reach the viewport edges.
-        cap = f'<body>{outside}{header}{outside}</body>'
+        # With automatic wrapping, reserve the trailing phantom inset and
+        # one pixel of rounding space so Sublime never wraps the marker.
+        canvas_style = f"background-color:{self.canvas};margin-right:-{INLINE_MARGIN + 1}px"
+        cap = f'<body style="{canvas_style}">{outside}{header}{outside}</body>'
         canvas_width = f'<div style="font-size:1px">{solid_image(self.metrics[0], 1, self.canvas)}</div>'
-        inner_width = solid_image(max(1, frame_width - CODE_PADDING - 2), 1, self.source_bg)
+        inner_width = solid_image(max(1, frame_width - 2 * CELL_PADDING - 2), 1, self.source_bg)
         anchors = []
 
-        blank = f'<body>{solid_image(self.metrics[0], height, self.canvas)}</body>'
-        markdown_pad = f"<body>{outside}{solid_image(inset - SIDE_MARGIN, height, self.source_bg)}</body>"
-        plain_right = f'<body>{solid_image(SIDE_MARGIN - INLINE_MARGIN, height, self.canvas)}</body>'
-        annotations = []
 
         def panel_phantom(pt, content, key):
             def click(href):
@@ -732,7 +723,7 @@ class Notebook:
                     self.schedule()
 
             result.append(sublime.Phantom(
-                R(pt), f'<body style="background-color:{self.canvas}">' + CSS + content + "</body>",
+                R(pt), f'<body style="{canvas_style}">' + CSS + content + "</body>",
                 sublime.LAYOUT_INLINE, click
             ))
 
@@ -746,8 +737,10 @@ class Notebook:
             dot = f'<span style="color:{self.marker_color}"> ●</span>' if active else ""
             if k in previews:
                 preview = (
-                    f'<div style="padding-top:1rem">'
-                    f'<div class="cellmd" style="padding-left:{output_inset - 4}px">{previews[k]}</div></div>'
+                    f'<div style="margin:0 {SIDE_MARGIN}px;background-color:{self.source_bg};'
+                    f'border:1px solid {edge};padding:{CELL_PADDING}px">'
+                    f'<div class="cellmd" style="padding:0">{previews[k]}</div>'
+                    f'<div style="font-size:1px">{inner_width}</div></div>'
                 )
                 panel_phantom(head, MARKDOWN_STYLE + preview + canvas_width, k)
             if selected and v.settings().get("gutter"):
@@ -759,25 +752,15 @@ class Notebook:
                     reference = v.substr(R(0, head)) + "\u2064" + v.substr(R(end + 1, v.size()))
                     v.set_reference_document(reference)
                     self.marker_state = state
-            if not code and k not in previews:
-                result.append(sublime.Phantom(R(head), blank, sublime.LAYOUT_INLINE))
-                for line in v.lines(R(start, end + 1)):
-                    result.append(sublime.Phantom(R(line.begin()), markdown_pad, sublime.LAYOUT_INLINE))
-                    anchors.append(R(line.end()))
-                    annotations.append(plain_right)
-                    if not line.empty():
-                        markdown_lines.append((line, markdown_pad))
-            if code:
-                result.append(sublime.Phantom(R(head), cap, sublime.LAYOUT_INLINE))
+            if k not in previews:
+                # Attach after the invisible language marker so it cannot wrap
+                # onto an empty line after a viewport-wide header.
+                result.append(sublime.Phantom(R(head + 1), cap, sublime.LAYOUT_INLINE))
                 for line in v.lines(R(start, end + 1)):
                     result.append(sublime.Phantom(R(line.a), left_edge, sublime.LAYOUT_INLINE))
                     anchors.append(R(line.b))
-                    annotations.append(right_edge)
-                badge = execution_badge(
-                    cell,
-                    self.running == k, k in self.queued, k in self.failed,
-                )
-
+                    if not code and not line.empty():
+                        markdown_lines.append((line, left_edge))
             outputs = [] if k in self.folded else cell.get("outputs", [])
             sections = []
             for j, out in enumerate(outputs[:40]):
@@ -846,16 +829,20 @@ class Notebook:
             content = "".join(sections)
             if content:
                 content = f'<div style="padding-left:{output_inset - INLINE_MARGIN}px">{content}</div>'
-            if code:
+            if k in previews:
+                footer = f'<div style="padding-left:{SIDE_MARGIN + CELL_PADDING}px">{dot or "&nbsp;"}</div>'
+            else:
+                badge = execution_badge(
+                    cell, self.running == k, k in self.queued, k in self.failed
+                ) if code else "&nbsp;"
                 footer = (
-                    f'<div style="margin:0 {SIDE_MARGIN}px;padding:3px 0 0 {CODE_PADDING}px;'
-                    f'background-color:{self.source_bg};border-left:1px solid {edge};border-right:1px solid {edge};border-bottom:1px solid {edge}">'
+                    f'<div style="margin:0 {SIDE_MARGIN}px;padding:3px {CELL_PADDING}px 0;'
+                    f'background-color:{self.source_bg};border-left:1px solid {edge};'
+                    f'border-right:1px solid {edge};border-bottom:1px solid {edge}">'
                     f'{badge}{dot}<div style="font-size:1px">{inner_width}</div></div>'
                 )
                 if not content and end + 2 < v.size():
                     content = '<div style="font-size:0.48rem">&nbsp;</div>'
-            else:
-                footer = f'<div style="padding-left:{SIDE_MARGIN}px">{dot or "&nbsp;"}</div>'
             panel_phantom(end + 1, footer + content + canvas_width, k)
         for state in (self.table_anchors, self.table_images):
             for slot in state.keys() - tables:
@@ -865,7 +852,7 @@ class Notebook:
         # Keep decoration regions separate from the source spans and undo history.
         v.add_regions(
             "cellar.right", anchors, flags=sublime.NO_UNDO | sublime.HIDE_ON_MINIMAP,
-            annotations=annotations, annotation_color=self.source_bg,
+            annotations=[right_edge] * len(anchors), annotation_color=self.source_bg,
         )
         state = (v.change_count(), metrics, self.canvas, tuple(v.folded_regions()))
         if state != getattr(self, "wrap_state", None):
