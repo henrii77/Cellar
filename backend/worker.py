@@ -21,7 +21,7 @@ from jupyter_client.kernelspec import KernelSpecManager
 
 # The isolated worker starts with -I, without the package on its search path.
 sys.path.append(str(Path(__file__).resolve().parents[1]))
-from table_layout import column_page
+from table_layout import column_page, table_preview
 
 lock = threading.Lock()
 
@@ -311,7 +311,20 @@ def render(out, theme, copy=False):
         }
     data = out.get("data", {})
     if "text/html" in data:
-        rows = grid(joined(data["text/html"]))
+        raw = joined(data["text/html"])
+        if not copy and "em" in theme:
+            preview = table_preview(
+                raw,
+                theme["width"],
+                theme["em"],
+                theme["background"],
+                theme["foreground"],
+                theme.get("anchor", 0),
+            )
+            if preview:
+                body, page = preview
+                return {"table": body, "page": page}
+        rows = grid(raw)
         if rows and any(rows):
             if copy:
                 buf = io.StringIO()

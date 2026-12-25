@@ -13,10 +13,10 @@ READY = ENV / "cellar-ready-v1"
 BOOKS = {}
 WAITING = []
 
-COMPARISON = ROOT.name == "ZCellarV2"
-SETTING = "CellarV2.sublime-settings" if COMPARISON else "Cellar.sublime-settings"
-RECOVERY = HOME / ("recovery-v2" if COMPARISON else "recovery")
-COMMAND = "cellar_next" if COMPARISON else "cellar"
+COMPARISON = ROOT.name == "ZCellarV3"
+SETTING = "CellarV3.sublime-settings" if COMPARISON else "Cellar.sublime-settings"
+RECOVERY = HOME / ("recovery-v3" if COMPARISON else "recovery")
+COMMAND = "cellar_three" if COMPARISON else "cellar"
 
 
 def pref(name, default=None):

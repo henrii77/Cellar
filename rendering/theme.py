@@ -97,7 +97,7 @@ def code_scheme(name, source, bg, stripe):
 def write_schemes(scheme, base):
     # Sublime merges same-named schemes across packages, even when the view
     # selects a full resource path. Isolate each build and project theme.
-    identity = f"{ROOT.name}:v2:{base}"
+    identity = f"{ROOT.name}:v3:{base}"
     suffix = hashlib.sha256(identity.encode()).hexdigest()[:12]
     paths = []
     for name in ("CellarLocal", "CellarNavigation"):

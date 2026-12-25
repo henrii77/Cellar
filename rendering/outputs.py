@@ -5,8 +5,7 @@ import html
 import json
 import re
 
-from ..core.notebook import text
-from ..table_layout import page_controls, table_preview
+from ..table_layout import page_controls
 from ..text_layout import wrap_text
 
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
@@ -74,33 +73,27 @@ class Outputs:
             slot = (k, j)
             if raw:
                 anchor = self.table_anchors.get(slot, 0)
-                table = table_preview(
-                    text(raw),
-                    theme["width"],
-                    layout.em,
-                    theme["background"],
-                    theme["foreground"],
-                    anchor,
+                item = self.preview(
+                    k,
+                    "render",
+                    output=out,
+                    theme=dict(theme, anchor=anchor, em=layout.em),
                 )
-                if table:
-                    body, page = table
-                    sections.append(
-                        '<div class="result">' + page_controls(page, j) + body + "</div>"
-                    )
-                    continue
-                item = self.preview(k, "render", output=out, theme=dict(theme, anchor=anchor))
                 # Keep the previous page in place while the worker draws its replacement.
                 if item:
                     self.table_images[slot] = item
                 else:
                     item = self.table_images.get(slot)
             else:
-                item = self.preview(k, "render", output=out, theme=theme)
+                item = self.preview(k, "render", output=out)
             if not item:
                 continue
-            if "image" in item:
+            if "table" in item:
+                content = item["table"]
+            elif "image" in item:
                 imgwidth = min(
-                    theme["width"], int(item["width"] * (0.5 if "caption" in item else 1))
+                    theme["width"],
+                    int(item["width"] * (0.5 if "caption" in item else 1)),
                 )
                 content = (
                     '<img width="'

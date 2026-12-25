@@ -5,6 +5,7 @@ import json
 import os
 import uuid
 from pathlib import Path
+from time import monotonic
 
 import sublime
 
@@ -14,6 +15,7 @@ from ..core.runtime import BOOKS, COMMAND, RECOVERY, pref
 from ..kernel.protocol import Worker
 from ..kernel.session import Session
 from ..markdown_preview import render_markdown
+from ..rendering.frames import FRAME_MS, IDLE_MS, Motion
 from ..rendering.layout import INLINE
 from ..rendering.renderer import Renderer
 from ..rendering.theme import refresh_scheme, scheme_key
@@ -39,6 +41,7 @@ class Notebook:
         self.structural = set()
         self.known = set(self.model.keys())
         self.redraw = False
+        self.motion = Motion()
         self.recovery = RECOVERY / (uuid.uuid4().hex + ".json")
         self.folded = set()
         self.muting = False
@@ -65,7 +68,7 @@ class Notebook:
     def init(self):
         v = self.view
         if not BOOKS:
-            sublime.set_timeout(refresh_layout, 500)
+            start_monitor()
         BOOKS[v.id()] = self
         self.notebook_gutter()
         v.set_scratch(True)
@@ -159,7 +162,7 @@ class Notebook:
     def schedule(self):
         if not self.redraw:
             self.redraw = True
-            sublime.set_timeout(self.draw, 65)
+            sublime.set_timeout(lambda: self.draw() if self.redraw else None, FRAME_MS)
 
     def edit_markdown(self, key):
         if key not in self.markdown_previews:
@@ -226,7 +229,8 @@ class Notebook:
             and self.session.state != "Stopped"
         ):
             if not sublime.ok_cancel_dialog(
-                "Switching kernels will clear live variables. Saved outputs will remain.", "Switch"
+                "Switching kernels will clear live variables. Saved outputs will remain.",
+                "Switch",
             ):
                 return
         self.session.choice = choice
@@ -491,29 +495,66 @@ def open_book(window, path=None, original=None, backup=None):
         sublime.error_message("Could not open notebook. Original file unchanged.\n" + str(e))
 
 
-def refresh_layout():
+_monitor = 0
+
+
+def start_monitor():
+    # A quick close/reopen may leave a callback from the previous notebook.
+    global _monitor
+    _monitor += 1
+    sublime.set_timeout(lambda token=_monitor: refresh_layout(token), IDLE_MS)
+
+
+def refresh_layout(token):
+    if token != _monitor:
+        return
+    now = monotonic()
+    delay = IDLE_MS
     for d in list(BOOKS.values()):
         v = d.view
-        if v.is_valid() and v.window() and v.window().active_view() == v:
-            if scheme_key(v) != d.scheme_key or (
-                d.scheme_files and v.settings().get("color_scheme") not in d.scheme_files
-            ):
-                refresh_scheme(d)
-                d.schedule()
-            # Sublime may also reveal a fold without an explicit unfold command.
-            if d.markdown_previews and not pref("markdown_preview", True):
-                d.schedule()
-            elif d.markdown_previews:
-                folds = {(r.begin(), r.end()) for r in v.folded_regions()}
-                if any(
-                    k in d.markdown_previews and (start - 1, end) not in folds
-                    for k, _, start, end in d.model.parts
-                ):
-                    d.schedule()
-
-            if d.renderer.layout != d.renderer.measure() or d.renderer.viewport_height != int(
-                v.viewport_extent()[1]
-            ):
-                d.schedule()
+        if not v.is_valid() or not v.window():
+            continue
+        window = v.window()
+        group = window.get_view_index(v)[0]
+        if group < 0 or window.active_view_in_group(group) != v:
+            continue
+        changed, settled = d.motion.sample(tuple(map(int, v.viewport_extent())), now)
+        if d.motion.until:
+            delay = FRAME_MS
+        if changed or settled:
+            d.draw()
+        elif d.renderer.pending and not d.redraw and not d.invalid:
+            d.renderer.drain()
+        if now >= getattr(d, "next_check", 0) and not d.motion.until:
+            d.next_check = now + 0.5
+            check_style(d)
+        if d.renderer.pending and not d.motion.until:
+            delay = FRAME_MS
     if BOOKS:
-        sublime.set_timeout(refresh_layout, 500)
+        elapsed = int((monotonic() - now) * 1000)
+        sublime.set_timeout(lambda: refresh_layout(token), max(4, delay - elapsed))
+
+
+def check_style(d):
+    v = d.view
+
+    if scheme_key(v) != d.scheme_key or (
+        d.scheme_files and v.settings().get("color_scheme") not in d.scheme_files
+    ):
+        refresh_scheme(d)
+        d.schedule()
+    # Sublime may also reveal a fold without an explicit unfold command.
+    if d.markdown_previews and not pref("markdown_preview", True):
+        d.schedule()
+    elif d.markdown_previews:
+        folds = {(r.begin(), r.end()) for r in v.folded_regions()}
+        if any(
+            k in d.markdown_previews and (start - 1, end) not in folds
+            for k, _, start, end in d.model.parts
+        ):
+            d.schedule()
+
+    if d.renderer.layout != d.renderer.measure() or d.renderer.viewport_height != int(
+        v.viewport_extent()[1]
+    ):
+        d.schedule()

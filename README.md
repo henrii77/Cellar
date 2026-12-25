@@ -129,19 +129,19 @@ Choose **Cellar: Select Python Kernel** and pick the project interpreter. If it 
 
 Cells share variables until you restart, switch or shut down the kernel. Closing the notebook also stops the session. Saved outputs and execution counts can remain visible after a restart, so rerun earlier cells to recreate their variables.
 
-## Comparing V2 with the current plugin
+## Comparing V3 with the current plugin
 
-With an unpacked Cellar installation, run this once from the V2 checkout on macOS.
+With an unpacked Cellar installation, run this once from the V3 checkout on macOS.
 
 ```sh
 python3 tools/compare.py "$HOME/Library/Application Support/Sublime Text/Packages"
 ```
 
-Use **Cellar V2: Open Notebook…** for V2. Normal file opening still uses the original plugin. Open separate copies of a notebook to compare edits safely. The comparison package shares the original syntax, language server integration and Python environment. It has its own commands, settings and recovery directory. To uninstall it, save and close V2 notebooks and move `ZCellarV2` out of Packages.
+Use **Cellar V3: Open Notebook…** for V3. Normal file opening still uses the original plugin. Open separate copies of a notebook to compare edits safely. The comparison package shares the original syntax, language server integration and Python environment. It has its own commands, settings and recovery directory. To uninstall it, save and close V3 notebooks and move `ZCellarV3` out of Packages.
 
-Use **Cellar V2: Settings** to adjust the layout. The defaults leave 24 px above the first cell (`notebook_top_padding`), 24 px on each side (`cell_margin`) and 16 px inside cells (`cell_padding`). Set `active_cell_indicator` to `"none"` to hide the stripe. Use `cell_border` and `markdown_preview` to toggle borders and rendered Markdown independently.
+Use **Cellar V3: Settings** to adjust the layout. The defaults leave 24 px above the first cell (`notebook_top_padding`), 24 px on each side (`cell_margin`) and 16 px inside cells (`cell_padding`). Set `active_cell_indicator` to `"none"` to hide the stripe. Use `cell_border` and `markdown_preview` to toggle borders and rendered Markdown independently.
 
-**Cellar V2: Rebuild View** recreates decorations while keeping the kernel running. Closing the notebook or reloading the plugin ends the session.
+**Cellar V3: Rebuild View** recreates decorations while keeping the kernel running. Closing the notebook or reloading the plugin ends the session.
 
 ## Development
 
@@ -166,7 +166,13 @@ Open a notebook and choose **Set Up** if prompted. Save open notebooks before re
 | [notebook_lsp.py](notebook_lsp.py) | Pyrefly integration. |
 | [Default.sublime-commands](Default.sublime-commands) and [Default.sublime-keymap](Default.sublime-keymap) | Command Palette entries and keyboard shortcuts. |
 
-The renderer compares plans for every cell on each draw. A selection move normally repaints the previous and current cell. Structural edits and global layout changes repaint the notebook. Decorations stay mounted so Sublime can calculate scroll positions for tall outputs.
+### Rendering and resize behavior
+
+V3 checks the viewport every 64 ms at rest and targets 16 ms between checks during a resize. Sublime controls actual scheduling. During a drag the renderer prioritizes visible cells and two neighbors on each side. Short rows use temporary right-edge annotations. Existing rich outputs retain their previous dimensions until the viewport has been stable for 140 ms. The renderer then restores precise edges and refreshes offscreen cells in small batches with a 6 ms target. A single expensive cell can exceed this budget.
+
+V3 still compares plans for every cell and retains mounted decorations to preserve scroll geometry. Each pending cell has one entry, replaced when a newer layout arrives. Selection changes reuse cached line breaks and output HTML. The worker handles table parsing and pagination. When a batch changes heights above the viewport, Cellar compensates for movement of the first visible buffer position.
+
+With both V2 and V3 installed, [tools/benchmark.py](tools/benchmark.py) times nine simulated width changes in a 200-cell scratch notebook and checks that all V3 cells reach the final width. The benchmark temporarily blocks Sublime. It measures redraw calls and excludes deferred work, event scheduling and screen presentation.
 
 After **Set Up** finishes, run the unit and integration tests from the repository root. On macOS, use the Python interpreter Cellar installed alongside the Packages directory.
 

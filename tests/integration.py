@@ -81,6 +81,9 @@ try:
     for o in out:
         ask(p, "render", key="a", output=o)
         print("png", wait(p, "render")[-1]["width"])
+    ask(p, "render", key="table", output=out[0],
+        theme=dict(em=10, width=960, foreground="#ffffff", background="#222222"))
+    assert "Mon" in wait(p, "render")[-1]["table"]
     ask(p, "copy", key="a", output=out[0])
     assert "Mon" in wait(p, "copy")[-1]["text"]
     book = dict(

@@ -20,6 +20,8 @@ class Decorations:
         self.wrap = self.name + ".wrap"
         self.ends = self.name + ".ends"
         self.base = []
+        self.geometry = None
+        self.breaks = {}
         self.extra = 0
 
     def reset(self):
@@ -32,8 +34,11 @@ class Decorations:
         self.reset()
         self.panels.update([])
 
-    def paint(self, layout, panels, lines, spacer, stroke, color, carets, fold):
+    def paint(self, layout, panels, lines, spacer, stroke, color, carets, fold, geometry, moving):
         self.reset()
+        if geometry != self.geometry:
+            self.geometry = geometry
+            self.breaks.clear()
         self.base = panels
         self.extra = 0
         self.panels.update(panels)
@@ -47,9 +52,20 @@ class Decorations:
             return
         tail = rect(layout.tail, layout.height, color)
         fallback = []
-        for line in lines:
+        for row, line in enumerate(lines):
+            if moving and line.size() < layout.columns:
+                # Keep continuation margins for long lines during a drag.
+                fallback.append(R(line.end()))
+                continue
             if not line.empty():
-                self.wrap_rows(line, layout, spacer, stroke, tail)
+                if row not in self.breaks:
+                    self.breaks[row] = list(self.wrap_rows(line, layout, spacer, stroke, tail))
+                else:
+                    for offset, gap in self.breaks[row]:
+                        pt = line.begin() + offset
+                        if gap is not None:
+                            self.close_row(self.wrap, pt, gap, stroke, tail)
+                        self.view.add_phantom(self.wrap, R(pt), spacer, sublime.LAYOUT_INLINE)
             end = line.end()
             gap = layout.right - round(self.view.text_to_layout(end)[0])
             if gap < 0 or layout.tail < 0 or end in carets:
@@ -92,15 +108,18 @@ class Decorations:
                     start = wrap_position(prefix, limit)
                     x, previous_y = v.text_to_layout(start)
             point = start
-            if previous_y < y and x <= right:
-                self.close_row(self.wrap, start, round(right - x), stroke, tail)
+            gap = round(right - x) if previous_y < y and x <= right else None
+            if gap is not None:
+                self.close_row(self.wrap, start, gap, stroke, tail)
+            yield start - line.begin(), gap
             v.add_phantom(self.wrap, R(start), spacer, sublime.LAYOUT_INLINE)
             y += height
 
     def fill_viewport(self, footer_point):
         # Account for the previous extension without removing unchanged panels.
         extra = max(
-            0, self.extra + int(self.view.viewport_extent()[1]) - int(self.view.layout_extent()[1])
+            0,
+            self.extra + int(self.view.viewport_extent()[1]) - int(self.view.layout_extent()[1]),
         )
         if extra == self.extra:
             return

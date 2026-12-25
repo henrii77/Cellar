@@ -1,5 +1,7 @@
 """Plan a notebook frame, then update only cells whose inputs changed."""
 
+from time import monotonic
+
 import sublime
 
 from ..core.notebook import text
@@ -7,6 +9,7 @@ from ..core.runtime import SETTING, pref
 from ..markdown_preview import STYLE, fill_equations, render_markdown
 from ..notebook_colors import blend
 from .decorations import Decorations, rect
+from .frames import BUDGET, visible_range
 from .images import execution_badge, solid_image
 from .layout import INLINE, Layout
 from .outputs import CSS, Outputs
@@ -25,6 +28,10 @@ class Renderer:
         self.layout = None
         self.last_painted = set()
         self.viewport_height = 0
+        self.ruler = None
+        self.pending = {}
+        self.deferred = set()
+        self.output_html = {}
 
     def measure(self):
         v = self.view
@@ -42,6 +49,9 @@ class Renderer:
             layer.dispose()
             self.outputs.forget(key)
         self.cells.clear()
+        self.pending.clear()
+        self.deferred.clear()
+        self.output_html.clear()
         self.index.previous.clear()
         self.outputs.collect()
 
@@ -98,9 +108,15 @@ class Renderer:
         layout = self.measure()
         if layout != self.layout:
             self.layout = layout
-            v.settings().set("margin", -INLINE - layout.fold)
-            if d.scheme_files:
-                v.settings().set("rulers", layout.ruler)
+            margin = -INLINE - layout.fold
+            if v.settings().get("margin") != margin:
+                v.settings().set("margin", margin)
+        # A settings write invalidates Sublime's whole view. Row annotations
+        # cover the moving edge until the viewport-wide ruler can settle.
+        ruler = [] if d.motion.until else layout.ruler
+        if d.scheme_files and ruler != self.ruler:
+            self.ruler = ruler
+            v.settings().set("rulers", ruler)
         foreground = v.style()["foreground"]
         self.theme = dict(foreground=foreground, background=d.canvas, width=layout.output_width)
         self.edge = blend(d.canvas, foreground, 0.18) if layout.border else d.source_bg
@@ -115,26 +131,92 @@ class Renderer:
             gutter,
             v.is_read_only(),
             v.settings().get("tab_size"),
+            v.settings().get("font_face"),
         )
         plans, changed, removed = self.index.diff(self.plans(), context)
         for key in removed:
-            self.cells.pop(key).dispose()
+            layer = self.cells.pop(key, None)
+            if layer:
+                layer.dispose()
+            self.pending.pop(key, None)
+            self.deferred.discard(key)
+            self.output_html.pop(key, None)
             self.outputs.forget(key)
-        for key, head, start, end in d.model.parts:
-            if key not in changed:
-                continue
-            if key not in self.cells:
-                self.cells[key] = Decorations(v, key)
-            self.outputs.dependencies[key] = set()
-            self.paint(plans[key], head, start, end, gutter)
-        self.last_painted = changed
+        if not d.motion.until:
+            changed.update(self.deferred)
+            self.deferred.clear()
+        for key in self.index.dirty:
+            self.output_html.pop(key, None)
         self.index.commit(plans, context)
-        self.outputs.collect()
-        key, _, _, end = d.model.parts[-1]
-        self.cells[key].fill_viewport(end + 1)
+        self.gutter = gutter
+        # A source edit may shift pending cells even if their plans match.
+        for part in d.model.parts:
+            if part[0] in changed or part[0] in self.pending:
+                self.pending[part[0]] = part
+        self.drain()
         if v.settings().get("cellar_command") and getattr(d, "align_pending", False):
             d.align_pending = False
             d.align_cell()
+
+    def drain(self):
+        """Keep old layers mounted until their replacements can be drawn."""
+        v, d = self.view, self.doc
+        parts = d.model.parts
+        region = v.visible_region()
+        first = region.begin()
+        anchor = v.text_to_layout(first)[1]
+        x, y = v.viewport_position()
+        visible = visible_range(parts, first, region.end())
+        painted = set()
+
+        def update(key):
+            _, head, start, end = self.pending.pop(key)
+            if key not in self.cells:
+                self.cells[key] = Decorations(v, key)
+            self.paint(self.index.previous[key], head, start, end, self.gutter)
+            painted.add(key)
+
+        deadline = monotonic() + BUDGET
+        for i in visible:
+            key = parts[i][0]
+            if key in self.pending:
+                update(key)
+        if not d.motion.until:
+            while self.pending and (not painted or monotonic() < deadline):
+                update(next(iter(self.pending)))
+        self.last_painted = painted
+        if not self.pending:
+            self.outputs.collect()
+        key, _, _, end = parts[-1]
+        if key in self.cells and key not in self.pending:
+            self.cells[key].fill_viewport(end + 1)
+        if painted and y > 0 and not getattr(d, "align_pending", False):
+            delta = v.text_to_layout(first)[1] - anchor
+            if delta:
+                v.set_viewport_position((x, max(0, y + delta)), False)
+
+    def content(self, plan, cell):
+        key = plan.key
+        if plan.folded or not cell.get("outputs"):
+            self.output_html.pop(key, None)
+            return ""
+        signature = (
+            plan.output_revision,
+            self.layout.output_width,
+            self.layout.em,
+            self.doc.canvas,
+            self.theme["foreground"],
+        )
+        cached = self.output_html.get(key)
+        if cached and signature == cached[0]:
+            return cached[1]
+        if self.doc.motion.until and cached and cached[0][0] == plan.output_revision:
+            self.deferred.add(key)
+            return cached[1]
+        self.outputs.dependencies[key] = set()
+        body = self.outputs.render(key, cell["outputs"], self.theme, self.layout)
+        self.output_html[key] = (signature, body)
+        return body
 
     def navigate(self, key, href):
         if href.lower().startswith(("https://", "http://")):
@@ -207,6 +289,8 @@ class Renderer:
         stroke = rect(1, g.height, self.edge)
         margin = f"margin:0 {g.margin}px 0 {0 if active else g.origin}px;"
         spacer = None
+        if plan.preview or not cell.get("outputs") or plan.folded:
+            self.outputs.dependencies[key] = set()
         if plan.preview:
             preview = f'<div class="cellmd" style="{margin}padding:{g.padding + 1}px">{self.markdown(plan)}</div>'
             panel(head, STYLE + stripe(preview))
@@ -236,12 +320,31 @@ class Renderer:
                 f'border-left:1px solid {self.edge};border-right:1px solid {self.edge};border-bottom:1px solid {self.edge}">'
                 f'{badge}<div style="font-size:1px">{rect(g.inner, 1, d.source_bg)}</div></div>'
             )
-        content = self.outputs.render(
-            key, [] if plan.folded else cell.get("outputs", []), self.theme, g
-        )
+        content = self.content(plan, cell)
         if content:
             content = f'<div style="padding-left:{g.text_left}px">{content}</div>'
         elif not plan.last and not plan.preview:
             content = '<div style="font-size:0.48rem">&nbsp;</div>'
         panel(end + 1, footer + content)
-        self.cells[key].paint(g, panels, lines, spacer, stroke, d.canvas, set(d.empty_carets), fold)
+        moving = bool(d.motion.until)
+        if moving:
+            self.deferred.add(key)
+        self.cells[key].paint(
+            g,
+            panels,
+            lines,
+            spacer,
+            stroke,
+            d.canvas,
+            set(d.empty_carets),
+            fold,
+            (
+                g,
+                plan.source,
+                plan.kind,
+                v.settings().get("tab_size"),
+                v.settings().get("font_face"),
+                gutter,
+            ),
+            moving,
+        )
