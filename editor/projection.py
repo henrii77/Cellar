@@ -1,10 +1,36 @@
 """The only writer of structural edits and named cell spans."""
 
 import sublime
+import sublime_plugin
 
 from ..core.runtime import COMMAND
 
 R = sublime.Region
+
+
+class Changes(sublime_plugin.TextChangeListener):
+    """Attached explicitly after a notebook's initial projection."""
+
+    def __init__(self, doc):
+        super().__init__()
+        self.doc = doc
+        self.attach(doc.view.buffer())
+
+    def on_text_changed(self, changes):
+        doc = self.doc
+        if doc.muting:
+            return
+        if len(changes) == 1 and not doc.invalid and not doc.view.settings().get("mini_diff"):
+            change = changes[0]
+            if doc.model.edit_source(change.a.pt, change.b.pt, change.str, doc.view.size()):
+                doc.changed()
+                return
+        doc.modified()
+
+    def on_reload(self):
+        self.doc.modified()
+
+    on_revert = on_reload
 
 
 def replace(doc, keys, target):

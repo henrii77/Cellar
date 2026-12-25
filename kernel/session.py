@@ -56,7 +56,10 @@ class Session:
                 and outputs
                 and outputs[-1].get("name") == out["name"]
             ):
-                outputs[-1]["text"] += out["text"]
+                previous = outputs[-1]["text"]
+                if isinstance(previous, list):
+                    previous = "".join(previous)
+                outputs[-1]["text"] = previous + out["text"]
             else:
                 outputs.append(out)
                 if did:

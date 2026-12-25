@@ -82,27 +82,22 @@ class SublBookEvents(sublime_plugin.EventListener):
                 d.last_caret = pt
                 # Step across the non-editable spacer rows as one unit.
                 parts = d.model.parts
-                for idx, (key, head, start, end) in enumerate(parts):
-                    following = parts[idx + 1][1] if idx + 1 < len(parts) else v.size() + 1
-                    if head <= pt < following:
-                        if key in d.markdown_previews and v.is_read_only():
-                            if pt != end + 1:
-                                d.focus(key, scroll=False)
-                                d.schedule()
-                            break
-                        if start <= pt <= end:
-                            break
-                        if pt < start:
-                            target = parts[idx - 1][3] if prev >= start and idx else start
-                        else:
-                            target = (
-                                parts[idx + 1][2] if prev <= end and idx + 1 < len(parts) else end
-                            )
-                        d.last_caret = target
-                        v.sel().clear()
-                        v.sel().add(R(target))
+                idx = d.model.locate(pt)
+                key, _, start, end = parts[idx]
+                if key in d.markdown_previews and v.is_read_only():
+                    if pt != end + 1:
+                        d.focus(key, scroll=False)
                         d.schedule()
-                        return
+                elif not start <= pt <= end:
+                    if pt < start:
+                        target = parts[idx - 1][3] if prev >= start and idx else start
+                    else:
+                        target = parts[idx + 1][2] if prev <= end and idx + 1 < len(parts) else end
+                    d.last_caret = target
+                    v.sel().clear()
+                    v.sel().add(R(target))
+                    d.schedule()
+                    return
             if d.current() != d.active_cell or d.empty_line_carets() != getattr(
                 d, "empty_carets", ()
             ):
@@ -111,10 +106,6 @@ class SublBookEvents(sublime_plugin.EventListener):
     def on_post_text_command(self, v, command, args):
         if command in ("unfold", "unfold_all", "fold") and v.id() in BOOKS:
             BOOKS[v.id()].schedule()
-
-    def on_modified(self, v):
-        if v.id() in BOOKS:
-            BOOKS[v.id()].modified()
 
     def on_text_command(self, v, command, args):
         doc = BOOKS.get(v.id())
@@ -141,10 +132,7 @@ class SublBookEvents(sublime_plugin.EventListener):
             )
         ):
             parts = doc.model.parts
-            if any(
-                not any(start <= r.begin() and r.end() <= end for _, _, start, end in parts)
-                for r in v.sel()
-            ):
+            if any(not doc.model.contains(r.begin(), r.end()) for r in v.sel()):
                 if command == "copy":
                     chunks = [
                         v.substr(R(max(r.begin(), start), min(r.end(), end)))
@@ -158,14 +146,23 @@ class SublBookEvents(sublime_plugin.EventListener):
                 return (COMMAND, {"action": "noop"})
         if doc and command in ("left_delete", "right_delete") and not doc.invalid:
             for selection in v.sel():
-                if selection.empty() and any(
-                    selection.b == (start if command == "left_delete" else end)
-                    for _, _, start, end in doc.model.parts
+                if (
+                    selection.empty()
+                    and selection.b
+                    == doc.model.parts[doc.model.locate(selection.b)][
+                        2 if command == "left_delete" else 3
+                    ]
                 ):
                     return (COMMAND, {"action": "noop"})
         if doc and pref("keyboard") == "jupyter" and command == "exit_insert_mode":
             return (COMMAND + "_mode", dict(nav=True))
-        if doc and command in ("save", "save_as", "save_file", "save_all", "prompt_save_as"):
+        if doc and command in (
+            "save",
+            "save_as",
+            "save_file",
+            "save_all",
+            "prompt_save_as",
+        ):
             return (
                 COMMAND,
                 {"action": "save_as" if command in ("save_as", "prompt_save_as") else "save"},
@@ -211,4 +208,6 @@ class SublBookEvents(sublime_plugin.EventListener):
     def on_close(self, v):
         doc = BOOKS.pop(v.id(), None)
         if doc:
+            if hasattr(doc, "changes") and doc.changes.is_attached():
+                doc.changes.detach()
             doc.session.worker.close()

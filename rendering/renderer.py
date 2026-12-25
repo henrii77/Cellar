@@ -9,7 +9,7 @@ from ..core.runtime import SETTING, pref
 from .markdown_preview import STYLE, fill_equations, render_markdown
 from .notebook_colors import blend
 from .decorations import Decorations, rect
-from .frames import BUDGET, visible_range
+from .frames import BUDGET, PREFETCH, WINDOW_THRESHOLD, visible_range
 from .images import execution_badge, solid_image
 from .layout import CANVAS_OVERLAP, INLINE, Layout
 from .outputs import CSS, Outputs
@@ -33,6 +33,9 @@ class Renderer:
         self.deferred = set()
         self.output_html = {}
         self.markdown_pages = {}
+        self.window = range(0)
+        self.scroll = None
+        self.scroll_until = 0
 
     def measure(self):
         v = self.view
@@ -41,10 +44,9 @@ class Renderer:
         # The folded endpoint gives its actual advance before the preview.
         fold_width = 0
         if self.doc.markdown_previews:
-            for key, _, _, end in self.doc.model.parts:
-                if key in self.doc.markdown_previews:
-                    fold_width = v.text_to_layout(end + 1)[0]
-                    break
+            for _, _, _, end in self.doc.model.parts.selected(self.doc.markdown_previews):
+                fold_width = v.text_to_layout(end + 1)[0]
+                break
         return Layout.measure(
             v.viewport_extent()[0] - INLINE - current_fold,
             v.line_height(),
@@ -71,12 +73,11 @@ class Renderer:
             return
         folds = {(r.begin(), r.end()) for r in v.folded_regions()}
         visible = {}
-        for key, _, start, end in d.model.parts:
-            if key not in d.markdown_previews:
-                continue
+        enabled = pref("markdown_preview", True)
+        for key, _, start, end in d.model.parts.selected(tuple(d.markdown_previews)):
             source = text(d.model.cells[key]["source"])
             if (
-                not pref("markdown_preview", True)
+                not enabled
                 or source != d.markdown_previews[key]
                 or (key == d.active_cell and not v.is_read_only())
             ):
@@ -88,10 +89,21 @@ class Renderer:
                 visible[key] = source
         d.markdown_previews = visible
 
-    def plans(self):
+    def scrolled(self, now):
+        if len(self.doc.model.parts) <= WINDOW_THRESHOLD:
+            return False
+        if self.view.viewport_position() == self.scroll:
+            return False
+        self.scroll = self.view.viewport_position()
+        self.scroll_until = now + 0.14
+        region = self.view.visible_region()
+        wanted = visible_range(self.doc.model.parts, region.begin(), region.end())
+        return wanted.start < self.window.start or wanted.stop > self.window.stop
+
+    def plans(self, rows):
         d = self.doc
         session = d.session
-        for key, _, start, end in d.model.parts:
+        for key, _, start, end in rows:
             cell = d.model.cells[key]
             yield CellPlan(
                 key,
@@ -145,8 +157,21 @@ class Renderer:
             v.settings().get("tab_size"),
             v.settings().get("font_face"),
         )
-        plans, changed, removed = self.index.diff(self.plans(), context)
-        for key in self.markdown_pages.keys() & plans.keys():
+        parts = d.model.parts
+        windowed = len(parts) > WINDOW_THRESHOLD
+        region = v.visible_region()
+        first = region.begin()
+        if windowed:
+            self.window = visible_range(parts, first, region.end(), PREFETCH)
+            # A structural change can recreate anchors for unchanged cells.
+            context += (parts,)
+        else:
+            self.window = range(len(parts))
+        rows = [parts[i] for i in self.window]
+        plans, changed, removed = self.index.diff(self.plans(rows), context, windowed)
+        anchor = v.text_to_layout(first)[1] if removed else None
+        position = v.viewport_position()
+        for key in self.markdown_pages.keys() & plans.keys() & self.index.previous.keys():
             if self.index.previous[key].source != plans[key].source:
                 del self.markdown_pages[key]
         for key in removed:
@@ -156,8 +181,12 @@ class Renderer:
             self.pending.pop(key, None)
             self.deferred.discard(key)
             self.output_html.pop(key, None)
-            self.markdown_pages.pop(key, None)
-            self.outputs.forget(key)
+            if key not in parts.indices:
+                self.markdown_pages.pop(key, None)
+            self.outputs.forget(key, keep_page=key in parts.indices)
+        if removed:
+            self.restore_anchor(first, anchor, position)
+            self.outputs.collect()
         if not d.motion.until:
             changed.update(self.deferred)
             self.deferred.clear()
@@ -166,7 +195,7 @@ class Renderer:
         self.index.commit(plans, context)
         self.gutter = gutter
         # A source edit may shift pending cells even if their plans match.
-        for part in d.model.parts:
+        for part in rows:
             if part[0] in changed or part[0] in self.pending:
                 self.pending[part[0]] = part
         self.drain()
@@ -206,7 +235,13 @@ class Renderer:
         key, _, _, end = parts[-1]
         if key in self.cells and key not in self.pending:
             self.cells[key].fill_viewport(end + 1)
-        if painted and y > 0 and not getattr(d, "align_pending", False):
+        if painted:
+            self.restore_anchor(first, anchor, (x, y))
+
+    def restore_anchor(self, first, anchor, position):
+        x, y = position
+        v = self.view
+        if y > 0 and not getattr(self.doc, "align_pending", False):
             delta = v.text_to_layout(first)[1] - anchor
             if delta:
                 v.set_viewport_position((x, max(0, y + delta)), False)

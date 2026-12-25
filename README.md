@@ -166,9 +166,15 @@ Open a notebook and choose **Set Up** if prompted. Save open notebooks before re
 
 SublBook checks the viewport every 64 ms at rest and targets 16 ms between checks during a resize. Sublime controls actual scheduling. During a drag the renderer prioritizes visible cells and two neighbors on each side. Short rows use temporary right-edge annotations. Existing rich outputs retain their previous dimensions until the viewport has been stable for 140 ms. The renderer then restores precise edges and refreshes offscreen cells in small batches with a 6 ms target. A single expensive cell can exceed this budget.
 
-The renderer compares plans for every cell and retains mounted decorations to preserve scroll geometry. Each pending cell has one entry, replaced when a newer layout arrives. Selection changes reuse cached line breaks and output HTML. The worker handles table parsing and pagination. When a batch changes heights above the viewport, SublBook compensates for movement of the first visible buffer position.
+Notebooks above 64 cells plan decorations for the visible region and eight neighbours on each side. When the viewport approaches the edge of this window, SublBook removes distant decorations and adjusts the viewport to keep the first visible text in place. New rich outputs reserve estimated space while loading. Image heights are cached on revisits. The scrollbar can change as actual heights become known. Only four preview requests can be in flight at once. Stream previews use a local prefix while copying and saving retain the full output.
 
-With SublBook loaded, [tools/benchmark.py](tools/benchmark.py) times nine simulated width changes in a 200-cell scratch notebook and checks that all cells reach the final width. The benchmark temporarily blocks Sublime. It measures redraw calls and excludes deferred work, event scheduling and screen presentation.
+A single edit inside a cell updates its source and shifts positions in blocks of 128 cells. Multi-range edits, boundary changes, mini-diff mode, execution and saving use full validation. Timed recovery writes run in the background. Closing a notebook finishes its recovery synchronously.
+
+### Measuring performance
+
+- [tools/benchmark.py](tools/benchmark.py) times nine simulated width changes in a 200-cell scratch notebook and checks the final geometry of mounted cells.
+- [tools/scale.py](tools/scale.py) runs in the Sublime console with the [comparison package](tools/compare.py) installed. It times 21 inserts and direct redraws per size from 10 through 10,000 cells. It checks source, Unicode edits, undo, redo and position consistency. Both editor benchmarks briefly block Sublime. They exclude deferred work and screen presentation.
+- Run `"$PYTHON" tools/scale_io.py` with the interpreter below to check 100 MB saves, reloads and recovery snapshots in temporary directories. This exercises the file and model code outside Sublime, excluding transport and view setup.
 
 ### Running tests
 

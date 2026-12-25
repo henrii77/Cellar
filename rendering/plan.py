@@ -24,11 +24,11 @@ class PlanIndex:
         self.context = None
         self.dirty = set()
 
-    def diff(self, plans, context):
+    def diff(self, plans, context, windowed=False):
         current = {plan.key: plan for plan in plans}
         removed = self.previous.keys() - current.keys()
         # Structural edits can recreate anchors even for identical source.
-        reset = context != self.context or tuple(current) != tuple(self.previous)
+        reset = context != self.context or (not windowed and tuple(current) != tuple(self.previous))
         changed = {
             k
             for k, plan in current.items()

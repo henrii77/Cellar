@@ -4,6 +4,7 @@ import hashlib
 import html
 import json
 import re
+from collections import OrderedDict
 
 from .table_layout import page_controls
 from .text_layout import wrap_text
@@ -14,6 +15,20 @@ esc = html.escape
 
 def link(action, label):
     return '<a href="' + esc(action) + '">' + esc(label) + "</a>"
+
+
+def stream_preview(value):
+    """One extra character signals truncation without joining the full stream."""
+    if isinstance(value, str):
+        return value[:6001]
+    remaining = 6001
+    chunks = []
+    for chunk in value:
+        chunks.append(chunk[:remaining])
+        remaining -= len(chunks[-1])
+        if not remaining:
+            break
+    return "".join(chunks)
 
 
 def short(s, columns):
@@ -36,12 +51,17 @@ class Outputs:
         self.index = index
         self.cache = {}
         self.dependencies = {}
+        self.waiting = OrderedDict()
+        self.inflight = set()
+        self.heights = OrderedDict()
         self.table_anchors = {}
         self.table_images = {}
 
-    def forget(self, key):
+    def forget(self, key, keep_page=False):
         self.dependencies.pop(key, None)
-        for mapping in (self.table_anchors, self.table_images):
+        for mapping in (
+            (self.table_images,) if keep_page else (self.table_anchors, self.table_images)
+        ):
             for slot in list(mapping):
                 if slot[0] == key:
                     del mapping[slot]
@@ -50,8 +70,20 @@ class Outputs:
         used = set().union(*self.dependencies.values())
         self.cache = {k: value for k, value in self.cache.items() if k in used}
 
+        for key in self.waiting.keys() - used:
+            del self.waiting[key]
+
+    def pump(self):
+        # Leave most work cancellable on the editor side during a rapid scroll.
+        while self.waiting and len(self.inflight) < 4:
+            key, (op, payload) = self.waiting.popitem(last=False)
+            self.inflight.add(key)
+            self.session.worker.send(op, key=key, **payload)
+
     def complete(self, message):
         key = message["key"]
+        self.inflight.discard(key)
+        self.pump()
         if key not in self.cache:
             return
         self.cache[key] = message
@@ -62,7 +94,9 @@ class Outputs:
         self.dependencies.setdefault(owner, set()).add(key)
         if key not in self.cache:
             self.cache[key] = None
-            self.session.worker.send(op, key=key, **kw)
+            if key not in self.inflight:
+                self.waiting[key] = op, kw
+                self.pump()
         return self.cache[key] or {}
 
     def render(self, k, outputs, theme, layout):
@@ -71,7 +105,9 @@ class Outputs:
         for j, out in enumerate(outputs[:40]):
             raw = out.get("data", {}).get("text/html")
             slot = (k, j)
-            if raw:
+            if out.get("output_type") == "stream":
+                item = dict(text=stream_preview(out["text"]), error=out.get("name") == "stderr")
+            elif raw:
                 anchor = self.table_anchors.get(slot, 0)
                 item = self.preview(
                     k,
@@ -87,6 +123,12 @@ class Outputs:
             else:
                 item = self.preview(k, "render", output=out)
             if not item:
+                # Leave space while the asynchronous rich preview is in flight.
+                padding = 72 if raw or "image/png" in out.get("data", {}) else 8
+                padding = self.heights.get((slot, theme["width"]), padding)
+                sections.append(
+                    f'<div class="result" style="padding-bottom:{padding}px">Loading…</div>'
+                )
                 continue
             if "table" in item:
                 content = item["table"]
@@ -95,11 +137,17 @@ class Outputs:
                     theme["width"],
                     int(item["width"] * (0.5 if "caption" in item else 1)),
                 )
+                height = max(1, round(imgwidth * item["height"] / item["width"]))
+                stamp = slot, theme["width"]
+                self.heights[stamp] = max(0, height - layout.height)
+                self.heights.move_to_end(stamp)
+                if len(self.heights) > 1024:
+                    self.heights.popitem(last=False)
                 content = (
                     '<img width="'
                     + str(max(imgwidth, 1))
                     + '" height="'
-                    + str(max(1, round(imgwidth * item["height"] / item["width"])))
+                    + str(height)
                     + '" src="data:image/png;base64,'
                     + item["image"]
                     + '">'

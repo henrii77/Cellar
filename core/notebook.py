@@ -1,6 +1,7 @@
 """The editor is a projection. Only export() produces notebook JSON."""
 
 import uuid
+from bisect import bisect_right
 
 # Sublime's syntax engine reads text, not named regions. One character on
 # the top padding row selects an embedding. It carries no cell identity.
@@ -30,6 +31,47 @@ def blank(kind="code"):
     if kind == "code":
         cell.update(outputs=[], execution_count=None)
     return cell
+
+
+class Parts:
+    """Absolute cell spans, with one lazy position adjustment per block."""
+
+    BLOCK = 128
+
+    def __init__(self, rows):
+        self.rows = rows
+        self.offsets = [0] * ((len(rows) + self.BLOCK - 1) // self.BLOCK)
+        self.indices = {row[0]: i for i, row in enumerate(rows)}
+
+    def __len__(self):
+        return len(self.rows)
+
+    def __getitem__(self, i):
+        row = self.rows[i]
+        if i < 0:
+            i += len(self.rows)
+        offset = self.offsets[i // self.BLOCK]
+        if not offset:
+            return row
+        key, head, start, end = row
+        return key, head + offset, start + offset, end + offset
+
+    def selected(self, keys):
+        for key in keys:
+            if key in self.indices:
+                yield self[self.indices[key]]
+
+    def resize(self, i, delta):
+        if not delta:
+            return
+        key, head, start, end = self.rows[i]
+        self.rows[i] = key, head, start, end + delta
+        block = i // self.BLOCK
+        for j in range(i + 1, min(len(self), (block + 1) * self.BLOCK)):
+            key, head, start, end = self.rows[j]
+            self.rows[j] = key, head + delta, start + delta, end + delta
+        for j in range(block + 1, len(self.offsets)):
+            self.offsets[j] += delta
 
 
 class Model:
@@ -77,7 +119,7 @@ class Model:
             chunks.append(LANGUAGE[cell["cell_type"]] + "\n" + source + "\n")
             parts.append((key, head, start, end))
             head = end + 2
-        self.parts = parts
+        self.parts = Parts(parts)
         return "\n".join(chunks)
 
     def read(self, body, spans):
@@ -102,7 +144,7 @@ class Model:
             expected = stop + 1
         if not parts or expected != len(body) + 1:
             raise ValueError(error)
-        self.parts = parts
+        self.parts = Parts(parts)
         for k, _, start, end in parts:
             source = body[start:end]
             cell = self.cells[k]
@@ -110,7 +152,7 @@ class Model:
                 cell["source"] = source
 
     def export(self):
-        cells = [self.cells[k] for k, _, _, _ in self.parts]
+        cells = [self.cells[k] for k in self.parts.indices]
         book = dict(self.book, cells=cells)
         # Some exporters write 4.5 cell IDs under an older schema. Keep those
         # IDs and fill gaps once so backups and subsequent saves agree.
@@ -120,11 +162,44 @@ class Model:
                 self._ensure_id(cell)
         return book
 
+    def snapshot(self):
+        """Detach mutable cell and output records before background encoding.
+
+        Edits replace source, counts and output payloads. Metadata, attachments
+        and nested MIME values are never edited in place by SublBook.
+        """
+        book = self.export()
+        cells = []
+        for original in book["cells"]:
+            cell = original.copy()
+            if "outputs" in cell:
+                cell["outputs"] = [out.copy() for out in cell["outputs"]]
+            cells.append(cell)
+        book["cells"] = cells
+        return book
+
     def keys(self):
-        return [p[0] for p in self.parts]
+        return list(self.parts.indices)
 
     def at(self, point):
-        return next(
-            (k for k, head, _, _ in reversed(self.parts) if head <= point),
-            self.parts[0][0],
-        )
+        return self.parts[self.locate(point)][0]
+
+    def locate(self, point):
+        return max(0, bisect_right(self.parts, point, key=lambda p: p[1]) - 1)
+
+    def contains(self, a, b):
+        _, _, start, end = self.parts[self.locate(a)]
+        return start <= a <= b <= end
+
+    def edit_source(self, a, b, value, size):
+        """Only accept a single replacement wholly within existing source."""
+        i = self.locate(a)
+        key, _, start, end = self.parts[i]
+        delta = len(value) - (b - a)
+        if not start <= a <= b <= end or self.parts[-1][3] + 1 + delta != size:
+            return False
+        cell = self.cells[key]
+        source = text(cell["source"])
+        cell["source"] = source[: a - start] + value + source[b - start :]
+        self.parts.resize(i, delta)
+        return True

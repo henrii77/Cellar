@@ -1,7 +1,6 @@
 """Notebook file operations and atomic draft backups."""
 
 import hashlib
-import json
 import os
 from pathlib import Path
 
@@ -18,26 +17,24 @@ def sha(path):
     )
 
 
-def backup(doc):
+def backup(doc, background=False):
+    draft, path = doc.draft, doc.recovery
+    generation = draft.reserve()
     if doc.saved == doc.revision:
-        doc.recovery.unlink(missing_ok=True)
+        draft.write(generation, path, None)
         return
-    doc.recovery.parent.mkdir(parents=True, exist_ok=True)
-    tmp = doc.recovery.with_suffix(".tmp")
-    with os.fdopen(
-        os.open(tmp, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600), "w", encoding="utf-8"
-    ) as f:
-        json.dump(
-            dict(
-                path=doc.path,
-                digest=doc.digest,
-                book=doc.model.export(),
-                body=doc.body() if doc.invalid else None,
-                keys=doc.model.keys(),
-            ),
-            f,
-        )
-    os.replace(tmp, doc.recovery)
+    data = dict(
+        path=doc.path,
+        digest=doc.digest,
+        book=doc.model.snapshot(),
+        body=doc.body() if doc.invalid else None,
+        keys=doc.model.keys(),
+    )
+    if background:
+        sublime.set_timeout_async(lambda: draft.write(generation, path, data))
+    else:
+        # Closing and unloading must finish recovery before releasing the view.
+        draft.write(generation, path, data)
 
 
 def save(doc, as_new=False):
@@ -84,7 +81,7 @@ def write(doc, path):
     doc.session.worker.send(
         "save",
         path=path,
-        book=json.loads(json.dumps(doc.model.export())),
+        book=doc.model.snapshot(),
         expected=doc.digest if path == doc.path else sha(path),
         revision=doc.revision,
     )

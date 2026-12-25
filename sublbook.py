@@ -167,5 +167,7 @@ def plugin_unloaded():
             doc.renderer.clear()
             doc.view.reset_reference_document()
             doc.backup()
+        if hasattr(doc, "changes") and doc.changes.is_attached():
+            doc.changes.detach()
         doc.session.worker.close()
     BOOKS.clear()

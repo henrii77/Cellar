@@ -48,7 +48,8 @@ def benchmark(version):
             doc.draw()
             while renderer.pending:
                 renderer.drain()
-            assert len(renderer.cells) == 200
+            window = getattr(renderer, "window", range(200))
+            assert set(renderer.cells) == {doc.model.parts[i][0] for i in window}
             assert all(
                 layer.geometry[0].width == full.width - 180 for layer in renderer.cells.values()
             )

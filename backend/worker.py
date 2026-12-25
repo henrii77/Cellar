@@ -13,6 +13,7 @@ import sys
 import tempfile
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import nbformat
@@ -502,7 +503,15 @@ class Session:
                 self.tasks.put(t)
 
 
+def dispatch(session, task):
+    try:
+        session.handle(task)
+    except Exception as e:
+        emit("error", message=str(e), op=task.get("op"), key=task.get("key"))
+
+
 if __name__ == "__main__":
+    previews = ThreadPoolExecutor(max_workers=1, thread_name_prefix="preview")
     session = Session()
     thread = threading.Thread(target=session.run)
     thread.start()
@@ -513,10 +522,14 @@ if __name__ == "__main__":
                 task = json.loads(line)
                 if task["op"] == "close":
                     break
-                session.handle(task)
+                if task["op"] in ("render", "copy"):
+                    previews.submit(dispatch, session, task)
+                else:
+                    dispatch(session, task)
             except Exception as e:
                 emit("error", message=str(e), op=task.get("op"), key=task.get("key"))
     finally:
+        previews.shutdown(wait=False, cancel_futures=True)
         session.closed = True
         session.cancel.set()
         session.tasks.put(None)

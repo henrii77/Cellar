@@ -2,6 +2,10 @@
 
 from bisect import bisect_right
 
+# Small notebooks keep their native decorations. Larger ones retain a
+# sliding window with extra room on either side to absorb short scrolls.
+WINDOW_THRESHOLD = 64
+PREFETCH = 8
 FRAME_MS = 16
 IDLE_MS = 64
 SETTLE = 0.14

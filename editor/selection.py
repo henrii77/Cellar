@@ -8,7 +8,7 @@ R = sublime.Region
 def focus(doc, k, scroll=True):
     # show() unfolds a region when asked to reveal a point inside it.
     # The end boundary still belongs to this cell and keeps its preview folded.
-    _, _, start, end = next(part for part in doc.model.parts if part[0] == k)
+    _, _, start, end = doc.model.parts[doc.model.parts.indices[k]]
     pos = end + 1 if k in doc.markdown_previews else start
     doc.view.sel().clear()
     doc.view.sel().add(R(pos))
@@ -28,7 +28,7 @@ def align_cell(doc):
     if not v.is_valid() or not v.sel():
         return
     key = doc.current()
-    _, head, start, end = next(p for p in doc.model.parts if p[0] == key)
+    _, head, start, end = doc.model.parts[doc.model.parts.indices[key]]
     top = v.text_to_layout(head)[1]
     bottom = v.text_to_layout(end + 1)[1] + v.line_height()
     height = v.viewport_extent()[1]

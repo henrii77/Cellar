@@ -11,12 +11,13 @@ import sublime
 
 from ..core import persistence
 from ..core.notebook import Model, blank, text
+from ..core.recovery import Draft
 from ..core.runtime import BOOKS, COMMAND, RECOVERY, pref
 from ..kernel.protocol import Worker
 from ..kernel.session import Session
-from ..rendering.markdown_preview import render_markdown
 from ..rendering.frames import FRAME_MS, IDLE_MS, Motion
 from ..rendering.layout import INLINE
+from ..rendering.markdown_preview import render_markdown
 from ..rendering.renderer import Renderer
 from ..rendering.theme import refresh_scheme, scheme_key
 from . import projection, selection
@@ -27,7 +28,7 @@ R = sublime.Region
 class Notebook:
     def __init__(self, view, book, path, digest):
         self.view = view
-        self.model = Model(book)
+        self.model = book if isinstance(book, Model) else Model(book)
         self.path = path
         self.digest = digest
         self.session = Session(Worker(self))
@@ -42,6 +43,7 @@ class Notebook:
         self.known = set(self.model.keys())
         self.redraw = False
         self.motion = Motion()
+        self.draft = Draft()
         self.recovery = RECOVERY / (uuid.uuid4().hex + ".json")
         self.folded = set()
         self.muting = False
@@ -90,6 +92,7 @@ class Notebook:
         # LSP reads the syntax and projects code regions when the URI changes.
         self.set_notebook_path()
         v.clear_undo_stack()
+        self.changes = projection.Changes(self)
         self.draw()
 
     def replace(self, keys, target):
@@ -142,7 +145,11 @@ class Notebook:
         self.schedule()
         revision = self.revision
         sublime.set_timeout(
-            lambda: self.backup() if revision == self.revision and self.view.is_valid() else None,
+            lambda: (
+                persistence.backup(self, background=True)
+                if revision == self.revision and BOOKS.get(self.view.id()) is self
+                else None
+            ),
             650,
         )
 
@@ -168,12 +175,11 @@ class Notebook:
         if key not in self.markdown_previews:
             return
         self.markdown_previews.pop(key)
-        for k, _, start, end in self.model.parts:
-            if k == key:
-                self.view.unfold(R(start, end))
-                if self.view.is_read_only() and self.current() == key:
-                    self.focus(key, scroll=False)
-                break
+        if key in self.model.parts.indices:
+            _, _, start, end = self.model.parts[self.model.parts.indices[key]]
+            self.view.unfold(R(start, end))
+            if self.view.is_read_only() and self.current() == key:
+                self.focus(key, scroll=False)
         self.schedule()
 
     def preview_markdown(self, key):
@@ -273,6 +279,16 @@ class Notebook:
             ):
                 self.submit(action)
             return
+        if action in ("next", "previous") and not self.invalid:
+            parts = self.model.parts
+            at = parts.indices.get(key or self.current())
+            if at is None:
+                return
+            if pref("keyboard") == "jupyter" and not self.view.settings().get("subl_book_command"):
+                self.view.run_command(COMMAND + "_mode", dict(nav=True))
+            target = at + (1 if action == "next" else -1)
+            self.focus(parts[max(0, min(target, len(parts) - 1))][0])
+            return
         if not self.sync():
             sublime.status_message(self.invalid)
             return
@@ -291,15 +307,7 @@ class Notebook:
             return
         i = keys.index(k)
         cell = self.model.cells[k]
-        if (
-            action in ("next", "previous")
-            and pref("keyboard") == "jupyter"
-            and not self.view.settings().get("subl_book_command")
-        ):
-            self.view.run_command(COMMAND + "_mode", dict(nav=True))
-        if action in ("next", "previous"):
-            self.focus(keys[max(0, min(i + (1 if action == "next" else -1), len(keys) - 1))])
-        elif action in ("run", "advance", "run_add", "all"):
+        if action in ("run", "advance", "run_add", "all"):
             if self.session.busy and (action == "all" or cell["cell_type"] == "code"):
                 sublime.status_message("SublBook is busy. Wait or interrupt the current run.")
                 return
@@ -470,9 +478,9 @@ def open_book(window, path=None, original=None, backup=None):
             for other in BOOKS.values():
                 if other.view == original:
                     return
-        Model(book)  # Validate before creating a tab.
+        model = Model(book)  # Validate before creating a tab.
         v = window.new_file()
-        doc = Notebook(v, book, path, digest)
+        doc = Notebook(v, model, path, digest)
         doc.init()
         if backup:
             doc.recovery = backup
@@ -521,14 +529,14 @@ def refresh_layout(token):
         changed, settled = d.motion.sample(tuple(map(int, v.viewport_extent())), now)
         if d.motion.until:
             delay = FRAME_MS
-        if changed or settled:
+        if changed or settled or (not d.invalid and d.renderer.scrolled(now)):
             d.draw()
         elif d.renderer.pending and not d.redraw and not d.invalid:
             d.renderer.drain()
         if now >= getattr(d, "next_check", 0) and not d.motion.until:
             d.next_check = now + 0.5
             check_style(d)
-        if d.renderer.pending and not d.motion.until:
+        if (d.renderer.pending and not d.motion.until) or now < d.renderer.scroll_until:
             delay = FRAME_MS
     if BOOKS:
         elapsed = int((monotonic() - now) * 1000)
@@ -549,8 +557,8 @@ def check_style(d):
     elif d.markdown_previews:
         folds = {(r.begin(), r.end()) for r in v.folded_regions()}
         if any(
-            k in d.markdown_previews and (start - 1, end + 1) not in folds
-            for k, _, start, end in d.model.parts
+            (start - 1, end + 1) not in folds
+            for _, _, start, end in d.model.parts.selected(d.markdown_previews)
         ):
             d.schedule()
 
