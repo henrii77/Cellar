@@ -2,6 +2,7 @@
 
 import sublime
 from .core.notebook import python_source
+from .core.runtime import BOOKS, PY
 
 try:
     from LSP.plugin import LspPlugin
@@ -63,6 +64,14 @@ if LspPlugin:
             )
             if config.get("command"):
                 context.configuration.command = list(config["command"])
+
+            settings = context.configuration.settings
+            if not settings.get("python.pythonPath"):
+                book = BOOKS.get(context.view.id())
+                choice = book.session.choice if book else None
+                interpreter = (choice or {}).get("exe") or (str(PY) if PY.is_file() else None)
+                if interpreter:
+                    settings.set("python.pythonPath", interpreter)
 
         def on_pre_send_notification_async(self, notification):
             method = notification["method"]

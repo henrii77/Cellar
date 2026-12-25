@@ -110,7 +110,7 @@ Cellar currently runs **Python only**. In Jupyter mode, press `Ctrl+Enter` on a 
 
 Markdown previews wrap long web addresses while preserving the link destination. Pipe tables with a header and separator row use the same grid as DataFrame outputs. Use the arrows above a table to page through columns or move between groups of 25 rows. Editing the cell reveals the original Markdown.
 
-For Python hover information, definitions and references, install Sublime’s **LSP** package and make `pyrefly lsp` available on your PATH. You can also set `command` in `Packages/User/Cellar.sublime-settings` to point to your Pyrefly executable. Pyrefly analyzes code cells in notebook order and uses its own project environment, which may differ from the selected kernel.
+For Python hover information, definitions and references, install Sublime’s **LSP** package and make `pyrefly lsp` available on your PATH. You can also set `command` in `Packages/User/Cellar.sublime-settings` to point to your Pyrefly executable. Pyrefly analyzes code cells in notebook order. When the language server starts, Cellar passes the selected Python interpreter or falls back to its bundled Python if installed. An explicit `settings.python.pythonPath` in Cellar’s LSP configuration takes precedence. If you switch kernels, restart the Cellar language server to pick up the change.
 
 ## Kernel
 
