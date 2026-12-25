@@ -38,3 +38,33 @@ class Resize(unittest.TestCase):
         for _ in range(12):
             motion.interval(4)
         self.assertEqual(motion.interval(4), 16)
+
+    def test_deferred_drag_only_draws_at_final_size(self):
+        motion = Motion()
+        motion.sample((900, 600), 0, live=False)
+        for i in range(20):
+            changed, settled = motion.sample((900 - i, 601 + i), i / 30, live=False)
+            self.assertTrue(changed)
+            self.assertTrue(motion.defer)
+            self.assertFalse(settled)
+        self.assertEqual(motion.sample((881, 620), 0.7, live=False), (False, False))
+        self.assertTrue(motion.defer)
+        self.assertEqual(motion.sample((881, 620), 0.8, live=False), (False, True))
+        self.assertFalse(motion.defer)
+        self.assertEqual(motion.sample((881, 620), 1, live=False), (False, False))
+
+    def test_native_wrap_is_locked_once_and_restored(self):
+        class Settings(dict):
+            set = dict.__setitem__
+
+        settings = Settings(wrap_width=0)
+        motion = Motion()
+        motion.hold_wrap(settings, 805, 10)
+        motion.hold_wrap(settings, 700, 10)
+        self.assertEqual(settings["wrap_width"], 80)
+        motion.release_wrap(settings)
+        self.assertEqual(settings["wrap_width"], 0)
+        settings["wrap_width"] = 72
+        motion.hold_wrap(settings, 805, 10)
+        motion.release_wrap(settings)
+        self.assertEqual(settings["wrap_width"], 72)

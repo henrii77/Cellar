@@ -168,11 +168,11 @@ Open a notebook and choose **Set Up** if prompted. Save open notebooks before re
 
 ### Rendering and resize behavior
 
-During a width change, Cellar reuses the current cell plans. It starts at the first visible text position and measures each cell as it draws to account for changes in wrapping. Plots scale proportionally from cached images. Tables keep their current page during the drag. Height-only changes adjust the empty space below the final cell.
+By default, Cellar waits for a 140 ms pause in resizing before redrawing cells. It temporarily holds the wrap width during a horizontal drag so Sublime can avoid repeated text layout. Borders and plots can keep their previous size until the pause. Cellar then restores automatic wrapping, updates visible cells first and refreshes remaining cells in batches.
 
-Cellar checks the viewport every 32 ms at rest and targets 16–32 ms between checks during a drag, depending on recent drawing time. Sublime controls actual scheduling. Once the width has been stable for 140 ms, Cellar restores precise edges and refreshes offscreen cells in batches with a 6 ms target. A single expensive cell can exceed this budget. Decorations stay mounted to preserve scroll geometry.
+To update borders and scale plots continuously during a drag, enable `"live_resize": true` in **Cellar: Settings**. This can slow down window resizing, particularly with long Markdown paragraphs. In both modes, Cellar uses the first visible text position to keep your place when lines rewrap.
 
-With V2 installed, [tools/benchmark.py](tools/benchmark.py) times nine simulated width changes in a 200-cell scratch notebook and checks that all V2 cells reach the final width. The benchmark temporarily blocks Sublime. It measures redraw calls and excludes deferred work, event scheduling and screen presentation.
+With V2 installed, [tools/benchmark.py](tools/benchmark.py) times nine simulated live resize updates in a 200-cell scratch notebook and checks that all V2 cells reach the final width. The benchmark temporarily blocks Sublime. It measures redraw calls and excludes deferred work, event scheduling and screen presentation.
 
 After **Set Up** finishes, run the unit and integration tests from the repository root. On macOS, use the Python interpreter Cellar installed alongside the Packages directory.
 

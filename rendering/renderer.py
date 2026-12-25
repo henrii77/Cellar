@@ -138,7 +138,7 @@ class Renderer:
             self.ruler = ruler
             v.settings().set("rulers", ruler)
 
-    def draw(self):
+    def draw(self, *, settled=False):
         d, v = self.doc, self.view
         self.viewport_height = int(v.viewport_extent()[1])
         if d.invalid:
@@ -186,12 +186,12 @@ class Renderer:
         for part in d.model.parts:
             if part[0] in changed or part[0] in self.pending:
                 self.pending[part[0]] = part
-        self.drain()
+        self.drain(settled=settled)
         if v.settings().get("cellar_command") and getattr(d, "align_pending", False):
             d.align_pending = False
             d.align_cell()
 
-    def drain(self, resizing=False):
+    def drain(self, resizing=False, settled=False):
         """Keep old layers mounted until their replacements can be drawn."""
         v, d = self.view, self.doc
         parts = d.model.parts
@@ -199,7 +199,11 @@ class Renderer:
         first = region.begin()
         self.last_region = (first, region.end())
         x, y = v.viewport_position()
-        if d.motion.until and self.position and self.position[:2] == (y, v.change_count()):
+        if (
+            (settled or d.motion.until)
+            and self.position
+            and self.position[:2] == (y, v.change_count())
+        ):
             _, _, point, offset = self.position
         else:
             point = first
@@ -215,7 +219,7 @@ class Renderer:
             painted.add(key)
 
         deadline = monotonic() + BUDGET
-        if resizing:
+        if resizing or (settled and self.pending):
             # Native wrapping has already moved the old visible region. Paint
             # from the saved reading position and remeasure after each cell.
             start = visible_range(parts, point, point, 0).start

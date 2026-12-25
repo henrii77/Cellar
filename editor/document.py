@@ -113,11 +113,11 @@ class Notebook:
     def backup(self):
         persistence.backup(self)
 
-    def draw(self):
+    def draw(self, *, settled=False):
         self.redraw = False
         if self.view.is_valid() and BOOKS.get(self.view.id()) is self:
             self.status()
-            self.renderer.draw()
+            self.renderer.draw(settled=settled)
 
     def rebuild(self):
         self.renderer.clear()
@@ -162,7 +162,9 @@ class Notebook:
     def schedule(self):
         if not self.redraw:
             self.redraw = True
-            sublime.set_timeout(lambda: self.draw() if self.redraw else None, FRAME_MS)
+            sublime.set_timeout(
+                lambda: self.draw() if self.redraw and not self.motion.defer else None, FRAME_MS
+            )
 
     def edit_markdown(self, key):
         if key not in self.markdown_previews:
@@ -510,6 +512,7 @@ def refresh_layout(token):
         return
     now = monotonic()
     delay = IDLE_MS
+    live = pref("live_resize", False)
     for d in list(BOOKS.values()):
         v = d.view
         if not v.is_valid() or not v.window():
@@ -519,10 +522,20 @@ def refresh_layout(token):
         if group < 0 or window.active_view_in_group(group) != v:
             continue
         size = tuple(map(int, v.viewport_extent()))
-        changed, settled = d.motion.sample(size, now)
+        previous = d.motion.size
+        changed, settled = d.motion.sample(size, now, live)
+        # During a drag, even querying text positions can force native reflow.
+        # Retain queued work until the last observed size has settled.
         renderer = d.renderer
+        if d.motion.defer:
+            if previous and size[0] != previous[0] and renderer.layout:
+                d.motion.hold_wrap(v.settings(), previous[0], renderer.layout.em)
+            continue
+        if d.motion.wrap is not None:
+            d.motion.release_wrap(v.settings())
+            d.motion.size = tuple(map(int, v.viewport_extent()))
         if settled or (changed and (d.redraw or d.invalid or not renderer.layout)):
-            d.draw()
+            d.draw(settled=settled)
         elif changed:
             started = monotonic()
             renderer.resize(size)
