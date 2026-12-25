@@ -400,7 +400,6 @@ class Notebook:
         v.settings().set("tab_size", 4)
         v.settings().set("word_wrap", True)
         v.settings().set("wrap_width", 0)
-        self.set_notebook_path()
         v.assign_syntax("Packages/Cellar/Cellar.sublime-syntax")
         refresh_scheme(self)
         v.settings().set("highlight_line", False)
@@ -409,6 +408,8 @@ class Notebook:
         if pref("keyboard") == "jupyter":
             v.run_command("cellar_mode", dict(nav=True))
         self.replace(self.model.keys(), self.model.keys()[0])
+        # LSP reads the syntax and projects code regions when the URI changes.
+        self.set_notebook_path()
         v.clear_undo_stack()
         self.draw()
 
