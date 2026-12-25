@@ -1,6 +1,12 @@
 {
     "keyboard": "jupyter",
     "notebook_gutter": false,
+    "cell_margin": 24,
+    "notebook_top_padding": 24,
+    "cell_padding": 16,
+    "cell_border": true,
+    "active_cell_indicator": "stripe",
+    "markdown_preview": true,
     "open_ipynb": true,
     "command": [
         "pyrefly",

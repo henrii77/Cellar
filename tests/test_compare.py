@@ -1,0 +1,29 @@
+"""Verify that the comparison build leaves the default package alone."""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.compare import build
+
+
+class Comparison(unittest.TestCase):
+    def test_isolated_commands_and_settings(self):
+        with tempfile.TemporaryDirectory() as temp:
+            packages = Path(temp) / "Packages"
+            original = packages / "Cellar"
+            original.mkdir(parents=True)
+            (original / "Cellar.sublime-syntax").touch()
+            sentinel = original / "cellar.py"
+            sentinel.write_text("original")
+            build(packages)
+            dest = packages / "ZCellarV2"
+            commands = json.loads((dest / "Default.sublime-commands").read_text())
+            self.assertIn("cellar_next_rebuild", {c["command"] for c in commands})
+            self.assertTrue(all(c["caption"].startswith("Cellar V2:") for c in commands))
+            self.assertTrue((dest / "CellarV2.sublime-settings").exists())
+            self.assertFalse((dest / "notebook_lsp.py").exists())
+            with self.assertRaises(SystemExit):
+                build(packages)
+            self.assertEqual(sentinel.read_text(), "original")

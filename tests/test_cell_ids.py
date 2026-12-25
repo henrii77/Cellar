@@ -1,6 +1,6 @@
 import unittest
 
-from model import Model, blank
+from core.notebook import Model, blank
 
 
 class CellIDs(unittest.TestCase):

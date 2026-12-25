@@ -1,7 +1,7 @@
 import unittest
 from copy import deepcopy
 
-from model import Model, blank, python_source
+from core.notebook import Model, blank, python_source
 
 
 class RegionProjection(unittest.TestCase):

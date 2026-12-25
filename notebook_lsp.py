@@ -1,7 +1,7 @@
 """Optional Sublime LSP integration for Cellar's Python cells."""
 
 import sublime
-from .model import python_source
+from .core.notebook import python_source
 
 try:
     from LSP.plugin import LspPlugin

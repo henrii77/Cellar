@@ -87,12 +87,7 @@ class Model:
         seen = set()
         error = "Cell spacing changed. Undo the edit before running or saving."
         for head, stop, key in sorted(spans):
-            if (
-                key in seen
-                or key not in self.cells
-                or head != expected
-                or stop > len(body)
-            ):
+            if key in seen or key not in self.cells or head != expected or stop > len(body):
                 raise ValueError(error)
             seen.add(key)
             hint = LANGUAGE[self.cells[key]["cell_type"]]

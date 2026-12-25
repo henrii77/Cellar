@@ -129,6 +129,20 @@ Choose **Cellar: Select Python Kernel** and pick the project interpreter. If it 
 
 Cells share variables until you restart, switch or shut down the kernel. Closing the notebook also stops the session. Saved outputs and execution counts can remain visible after a restart, so rerun earlier cells to recreate their variables.
 
+## Comparing V2 with the current plugin
+
+With an unpacked Cellar installation, run this once from the V2 checkout on macOS.
+
+```sh
+python3 tools/compare.py "$HOME/Library/Application Support/Sublime Text/Packages"
+```
+
+Use **Cellar V2: Open Notebook…** for V2. Normal file opening still uses the original plugin. Open separate copies of a notebook to compare edits safely. The comparison package shares the original syntax, language server integration and Python environment. It has its own commands, settings and recovery directory. To uninstall it, save and close V2 notebooks and move `ZCellarV2` out of Packages.
+
+Use **Cellar V2: Settings** to adjust the layout. The defaults leave 24 px above the first cell (`notebook_top_padding`), 24 px on each side (`cell_margin`) and 16 px inside cells (`cell_padding`). Set `active_cell_indicator` to `"none"` to hide the stripe. Use `cell_border` and `markdown_preview` to toggle borders and rendered Markdown independently.
+
+**Cellar V2: Rebuild View** recreates decorations while keeping the kernel running. Closing the notebook or reloading the plugin ends the session.
+
 ## Development
 
 For development, use a Git checkout in place of the Package Control installation. If you installed Cellar through Package Control, remove it with **Package Control: Remove Package** first. Open **Preferences → Browse Packages** and clone the repository there as `Cellar`. On macOS, run the following in Terminal.
@@ -142,12 +156,17 @@ Open a notebook and choose **Set Up** if prompted. Save open notebooks before re
 
 | Files | Responsibility |
 | --- | --- |
-| [cellar.py](cellar.py) | Sublime commands, notebook views and communication with the helper. |
-| [model.py](model.py) | Notebook cells and their mapping to buffer regions. |
+| [cellar.py](cellar.py) | Sublime command registration and dispatch. |
+| [core](core/) | Notebook data, cell identities, persistence and runtime settings. |
+| [editor](editor/) | Notebook lifecycle, buffer projection, selection and Sublime events. |
+| [rendering](rendering/) | Shared geometry, cell plans, decorations, themes and output rendering. |
+| [kernel](kernel/) | Session state, environment selection and worker communication. |
 | [backend/worker.py](backend/worker.py) | Kernel discovery, execution and notebook file handling. |
 | [backend/setup_env.py](backend/setup_env.py) and [requirements.txt](backend/requirements.txt) | Private environment setup and dependencies. |
 | [notebook_lsp.py](notebook_lsp.py) | Pyrefly integration. |
 | [Default.sublime-commands](Default.sublime-commands) and [Default.sublime-keymap](Default.sublime-keymap) | Command Palette entries and keyboard shortcuts. |
+
+The renderer compares plans for every cell on each draw. A selection move normally repaints the previous and current cell. Structural edits and global layout changes repaint the notebook. Decorations stay mounted so Sublime can calculate scroll positions for tall outputs.
 
 After **Set Up** finishes, run the unit and integration tests from the repository root. On macOS, use the Python interpreter Cellar installed alongside the Packages directory.
 
