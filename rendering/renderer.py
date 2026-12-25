@@ -333,7 +333,7 @@ class Renderer:
         content = self.content(plan, cell)
         if content:
             content = f'<div style="padding-left:{g.text_left}px">{content}</div>'
-        elif not plan.last and not plan.preview:
+        elif not plan.last:
             content = '<div style="font-size:0.48rem">&nbsp;</div>'
         panel(end + 1, footer + content)
         moving = bool(d.motion.until)
