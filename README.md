@@ -2,7 +2,7 @@
 
 Edit and run Jupyter notebooks in Sublime Text. Cellar supports local Python kernels, inline plots, DataFrame tables, syntax-highlighted Markdown and optional Pyrefly language support.
 
-![Cellar in Sublime Text showing Python cells and a pandas DataFrame](docs/images/cellar-notebook.png)
+![Bike Share notebook in Cellar with a Markdown table and equation, Python cells, a pandas DataFrame and a Matplotlib chart comparing weekday and weekend rides](docs/images/cellar-notebook.png)
 
 Explore [Bike Share.ipynb](examples/Bike%20Share.ipynb) for a worked example with pandas, Matplotlib, Markdown tables and an equation.
 
