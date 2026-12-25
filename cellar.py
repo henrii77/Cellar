@@ -211,7 +211,7 @@ def refresh_scheme(doc):
     if name == "auto":
         name = doc.scheme_key[2] or ""
     style = view.style()
-    doc.canvas = style["background"]
+    doc.source_bg = doc.canvas = style["background"]
     doc.marker_color = style["foreground"]
     doc.scheme_files = ()
     doc.table_images.clear()
@@ -220,7 +220,7 @@ def refresh_scheme(doc):
         scheme = code_scheme(name, source, canvas, stripe)
         if scheme:
             doc.scheme_files = write_schemes(scheme, name)
-            doc.canvas = canvas
+            doc.source_bg, doc.canvas = source, canvas
             doc.marker_color = stripe
             apply_scheme(view)
             # New resources may take a moment to enter Sublime's package index.
@@ -261,7 +261,7 @@ def code_scheme(name, source, bg, stripe):
     else:
         return
     scheme["globals"].update(
-        background=bg,
+        background=source,
         # Match the output panels and gaps between cells.
         gutter=bg,
         line_highlight=blend(bg, source, 0.45),
@@ -269,8 +269,9 @@ def code_scheme(name, source, bg, stripe):
         line_diff_modified=stripe,
         fold_marker=source,
     )
-    # Sublime paints the gaps around inline phantoms with the view background.
-    # A separate Python fill would expose those gaps as stripes inside the frame.
+    # The native background extends under inline spacing and execution labels.
+    # Keep the empty area after the code header on the notebook canvas.
+    scheme["rules"].append(dict(scope="meta.cell-code.cellar", background=bg))
     return scheme
 
 
@@ -392,7 +393,8 @@ class Notebook:
         self.view.settings().set("gutter", gutter)
         self.view.settings().set("mini_diff", gutter and pref("keyboard") == "jupyter")
         self.view.settings().set("fold_buttons", False)
-        self.view.settings().set("margin", SIDE_MARGIN - INLINE_MARGIN)
+        # Move the leading transparent inset of inline phantoms off the canvas.
+        self.view.settings().set("margin", -INLINE_MARGIN)
 
     def set_notebook_path(self):
         settings = self.view.settings()
@@ -417,6 +419,7 @@ class Notebook:
         v.assign_syntax("Packages/Cellar/Cellar.sublime-syntax")
         refresh_scheme(self)
         v.settings().set("highlight_line", False)
+        v.settings().set("draw_indent_guides", False)
         v.settings().set("line_padding_top", 0)
         v.settings().set("line_padding_bottom", 0)
         if pref("keyboard") == "jupyter":
@@ -623,13 +626,13 @@ class Notebook:
             self.schedule()
 
     def layout_metrics(self):
-        # Sublime excludes the left margin from viewport_extent, but not the right.
+        # viewport_extent includes the hidden leading inset.
         v = self.view
-        return max(1, int(v.viewport_extent()[0]) - SIDE_MARGIN), v.line_height(), v.em_width()
+        return max(1, int(v.viewport_extent()[0]) - INLINE_MARGIN), v.line_height(), v.em_width()
 
     def preview_columns(self):
         width, _, em = self.layout_metrics()
-        return max(1, int((width - 32) / max(1, em)) - 2)
+        return max(1, int((width - 2 * SIDE_MARGIN - 32) / max(1, em)) - 2)
 
     def draw(self):
         self.redraw = False
@@ -654,15 +657,15 @@ class Notebook:
         self.active_cell = self.current()
         metrics = self.layout_metrics()
         if metrics != getattr(self, "metrics", None):
-            # Include the header phantom’s trailing margin and caret allowance.
+            # Allow block outputs to cover the full canvas, including the margins.
             width, _, em = metrics
             if em > 0:
-                v.settings().set("wrap_width", max(1, (width + INLINE_MARGIN + 1) / em))
+                v.settings().set("wrap_width", max(1, (width + 2 * INLINE_MARGIN + 1) / em))
             self.metrics = metrics
-        inset = max(4, round(v.em_width() * 0.6))
+        inset = SIDE_MARGIN + max(4, round(v.em_width() * 0.6))
         # Sublime adds margins on both sides of each inline phantom.
-        output_inset = inset + 10
-        theme["width"] = max(1, self.metrics[0] - max(32, output_inset + 12))
+        output_inset = inset + 2 * INLINE_MARGIN
+        theme["width"] = max(1, self.metrics[0] - SIDE_MARGIN - output_inset - 12)
         columns = self.preview_columns()
         previews = {}
         if self.markdown_previews:
@@ -695,18 +698,25 @@ class Notebook:
         width = max(1, self.metrics[0] - 1)
         # The header fills the invisible language row. Native source stays
         # editable between an inline left stroke and a right annotation.
-        frame_width = max(1, self.metrics[0] - INLINE_MARGIN)
+        frame_width = max(1, self.metrics[0] - 2 * SIDE_MARGIN)
         height = max(1, round(v.line_height()))
         stroke = solid_image(1, height, edge)
-        padding = solid_image(CODE_PADDING - INLINE_MARGIN, height, self.canvas)
+        padding = solid_image(CODE_PADDING - INLINE_MARGIN, height, self.source_bg)
+        outside = solid_image(SIDE_MARGIN, height, self.canvas)
         margin = solid_image(SIDE_MARGIN - INLINE_MARGIN - 1, height, self.canvas)
-        left_edge = f"<body>{stroke}{padding}</body>"
+        left_edge = f"<body>{outside}{stroke}{padding}</body>"
         right_edge = (
-            f'<body style="background-color:{self.canvas};margin:0;padding:0">'
+            f'<body style="background-color:{self.source_bg};margin:0;padding:0">'
             f'{stroke}{margin}</body>'
         )
-        cap = "<body>" + solid_image(frame_width, height, self.canvas, edge) + "</body>"
-        rule = solid_image(INLINE_MARGIN, 1, self.canvas) + solid_image(frame_width, 1, edge)
+        header = solid_image(frame_width, height, self.source_bg, edge)
+        # Cover the trailing phantom inset before the header syntax takes over.
+        cap = f"<body>{outside}{header}{outside}</body>"
+        rule = (
+            solid_image(SIDE_MARGIN + INLINE_MARGIN, 1, self.canvas)
+            + solid_image(frame_width, 1, edge)
+            + solid_image(SIDE_MARGIN - 1, 1, self.canvas)
+        )
         anchors = []
 
         active_panel = []
@@ -733,7 +743,7 @@ class Notebook:
             # vertically centered over the output plus the execution row.
             target = active_panel if active and layout == sublime.LAYOUT_BLOCK else result
             target.append(sublime.Phantom(
-                R(pt), "<body>" + CSS + panel + "</body>", layout, click
+                R(pt), f'<body style="background-color:{self.canvas}">' + CSS + panel + "</body>", layout, click
             ))
 
         markdown_lines = []
@@ -858,7 +868,7 @@ class Notebook:
         # Keep decoration regions separate from the source spans and undo history.
         v.add_regions(
             "cellar.right", anchors, flags=sublime.NO_UNDO | sublime.HIDE_ON_MINIMAP,
-            annotations=[right_edge] * len(anchors), annotation_color=self.canvas,
+            annotations=[right_edge] * len(anchors), annotation_color=self.source_bg,
         )
         state = (v.change_count(), metrics, self.canvas, tuple(v.folded_regions()))
         if state != getattr(self, "wrap_state", None):
@@ -867,7 +877,7 @@ class Notebook:
         if dot_point is not None:
             # Measure after laying out the badge, which varies with execution state.
             x, _ = v.text_to_layout(dot_point)
-            left = int(width - x - 3 * v.em_width() - SIDE_MARGIN)
+            left = int(width - x - 3 * v.em_width() - SIDE_MARGIN - CODE_PADDING)
             if left >= 0:
                 dot = (
                     f'<body style="margin:0;padding-left:{left}px;'
@@ -898,7 +908,7 @@ class Notebook:
                 # The wrap point also belongs to the preceding row. Fill its
                 # remaining space so Sublime places the spacer on the next row.
                 x, previous_y = v.text_to_layout(start)
-                remaining = width - x
+                remaining = width + INLINE_MARGIN - x
                 if previous_y < y and remaining >= padding:
                     gap = solid_image(int(remaining) - 11, 1, self.canvas)
                     v.add_phantom("cellar.wrap", R(start), "<body>" + gap + "</body>", sublime.LAYOUT_INLINE)
