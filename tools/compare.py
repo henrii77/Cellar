@@ -39,7 +39,7 @@ def build(packages):
                         "setting.cellar_next" if key == "setting.cellar" else namespace(key)
                     )
                 if "caption" in item:
-                    item["caption"] = item["caption"].replace("Cellar:", "Cellar V2:")
+                    item["caption"] = item["caption"].replace("Cellar", "Cellar V2", 1)
                     for key, value in item.get("args", {}).items():
                         if isinstance(value, str):
                             item["args"][key] = value.replace("/Cellar/", "/ZCellarV2/").replace(

@@ -21,12 +21,12 @@ Saved outputs appear when you open a notebook. To run the code yourself, [choose
 
 ## Commands
 
-Open **Tools → Command Palette** (`⌘⇧P` on macOS) and type `Cellar`. Each command below starts with `Cellar:` in the palette. Open a notebook to see the cell and kernel commands.
+Open **Tools → Command Palette** (`⌘⇧P` on macOS) and type `Cellar`. Notebook commands start with `Cellar:` and preferences start with `Preferences: Cellar`. Open a notebook to see the cell and kernel commands.
 
 | Command | What it does |
 | --- | --- |
-| Settings | Edit Cellar preferences alongside the defaults. |
-| Key Bindings | View Cellar shortcuts alongside your own key bindings. |
+| Preferences: Cellar Settings | Edit Cellar preferences alongside the defaults. |
+| Preferences: Cellar Key Bindings | View Cellar shortcuts alongside your own key bindings. |
 | New Notebook | Create a blank notebook. |
 | Rebuild View | Redraw the notebook while keeping the kernel running. |
 | Open Notebook… | Choose an existing notebook. |
@@ -144,7 +144,7 @@ python3 tools/compare.py "$HOME/Library/Application Support/Sublime Text/Package
 
 Use **Cellar V2: Open Notebook…** for V2. Normal file opening still uses the original plugin. Open separate copies of a notebook to compare edits safely. The comparison package shares the original syntax, language server integration and Python environment. It has its own commands, settings and recovery directory. To uninstall it, save and close V2 notebooks and move `ZCellarV2` out of Packages.
 
-Use **Cellar V2: Settings** to adjust the layout. The defaults leave 24 px above the first cell (`notebook_top_padding`), 24 px on each side (`cell_margin`) and 16 px inside cells (`cell_padding`). Set `active_cell_indicator` to `"none"` to hide the stripe. Use `cell_border` and `markdown_preview` to toggle borders and rendered Markdown independently.
+Use **Preferences: Cellar Settings** to adjust the layout. The defaults leave 24 px above the first cell (`notebook_top_padding`), 24 px on each side (`cell_margin`) and 16 px inside cells (`cell_padding`). Set `active_cell_indicator` to `"none"` to hide the stripe. Use `cell_border` and `markdown_preview` to toggle borders and rendered Markdown independently.
 
 **Cellar V2: Rebuild View** recreates decorations while keeping the kernel running. Closing the notebook or reloading the plugin ends the session.
 

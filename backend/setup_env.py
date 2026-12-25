@@ -13,7 +13,8 @@ def install(root, uv=None):
 
     def run(*args):
         subprocess.run(
-            list(map(str, args)), check=True, stdin=subprocess.DEVNULL, cwd=Path(__file__).parent
+            list(map(str, args)), check=True, stdin=subprocess.DEVNULL, cwd=Path(__file__).parent,
+            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
         )
 
     if uv:

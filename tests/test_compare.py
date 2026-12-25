@@ -21,7 +21,9 @@ class Comparison(unittest.TestCase):
             dest = packages / "ZCellarV2"
             commands = json.loads((dest / "Default.sublime-commands").read_text())
             self.assertIn("cellar_next_rebuild", {c["command"] for c in commands})
-            self.assertTrue(all(c["caption"].startswith("Cellar V2:") for c in commands))
+            for command in commands:
+                prefix = "Preferences: Cellar V2 " if command["command"] == "edit_settings" else "Cellar V2:"
+                self.assertTrue(command["caption"].startswith(prefix))
             self.assertTrue((dest / "CellarV2.sublime-settings").exists())
             self.assertFalse((dest / "notebook_lsp.py").exists())
             with self.assertRaises(SystemExit):

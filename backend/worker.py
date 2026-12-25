@@ -19,7 +19,8 @@ import nbformat
 from jupyter_client import KernelManager
 from jupyter_client.kernelspec import KernelSpecManager
 
-# The isolated worker starts with -I, without the package on its search path.
+# Python -I omits the package root, which we need for shared table rendering.
+# This runs in a separate worker process, so Sublime's import path is unchanged.
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 from rendering.table_layout import column_page, table_preview
 
@@ -372,7 +373,8 @@ class Session:
         import subprocess
 
         result = subprocess.run(
-            [exe, "-I", "-c", "import ipykernel"], capture_output=True, timeout=12
+            [exe, "-I", "-c", "import ipykernel"], capture_output=True, timeout=12,
+            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
         )
         if result.returncode:
             raise RuntimeError(

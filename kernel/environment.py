@@ -2,6 +2,7 @@
 
 import shutil
 import subprocess
+import sys
 import threading
 from pathlib import Path
 
@@ -47,7 +48,8 @@ def ensure(callback):
                 cmd.append(uv)
             with (HOME / "setup.log").open("w") as log:
                 subprocess.run(
-                    cmd, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log, check=True
+                    cmd, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log, check=True,
+                    creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
                 )
             sublime.set_timeout(lambda: finish(None))
         except Exception as e:

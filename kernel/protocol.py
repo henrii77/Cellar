@@ -3,6 +3,7 @@
 import json
 import queue
 import subprocess
+import sys
 import threading
 
 import sublime
@@ -44,6 +45,7 @@ class Worker:
                     stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE,
                     stderr=log,
+                    creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
                     text=True,
                     encoding="utf-8",
                 )
