@@ -960,26 +960,36 @@ class Notebook:
     def pad_markdown_wraps(self, lines, padding):
         v = self.view
         v.erase_phantoms("cellar.wrap")
-        height = v.line_height()
-        width = v.viewport_extent()[0] - INLINE_MARGIN
+        width, height, em = self.metrics
         if width <= padding * 2 or height <= 0:
             return
+        right = width + self.fold_inset - SIDE_MARGIN - 1
+        edge = blend(self.canvas, v.style()["foreground"], 0.18)
+        stroke = solid_image(1, round(height), edge)
+        # Leave room for the caret and both phantom insets on the previous row.
+        tail = SIDE_MARGIN - INLINE_MARGIN - 1 - math.ceil(em)
+        outside = solid_image(tail, round(height), self.canvas) if tail > 0 else ""
         for line, spacer in lines:
             point = line.begin()
             y = v.text_to_layout(point)[1] + height
-            # Each spacer can move subsequent wraps, so measure one row at a time.
             while y <= v.text_to_layout(line.end())[1]:
                 start = v.layout_to_text((0, y + height / 2))
                 if not point < start < line.end():
                     break
-                point = start
-                # The wrap point also belongs to the preceding row. Fill its
-                # remaining space so Sublime places the spacer on the next row.
+                # Prefer a word boundary before the right border.
                 x, previous_y = v.text_to_layout(start)
-                remaining = width + INLINE_MARGIN - x
-                if previous_y < y and remaining >= padding:
-                    gap = solid_image(int(remaining) - 11, 1, self.canvas)
-                    v.add_phantom("cellar.wrap", R(start), "<body>" + gap + "</body>", sublime.LAYOUT_INLINE)
+                if x > right and previous_y < y:
+                    limit = v.layout_to_text((right - em, y - height / 2))
+                    if point < limit < start:
+                        prefix = v.substr(R(max(point, limit - 32), limit))
+                        cut = prefix.rfind(" ")
+                        start = limit if cut < 0 else limit - len(prefix) + cut + 1
+                        x, previous_y = v.text_to_layout(start)
+                point = start
+                if previous_y < y and x <= right:
+                    gap = round(right - x)
+                    body = f'<body style="padding-left:{gap}px">{stroke}{outside}</body>'
+                    v.add_phantom("cellar.wrap", R(start), body, sublime.LAYOUT_INLINE)
                 v.add_phantom("cellar.wrap", R(start), spacer, sublime.LAYOUT_INLINE)
                 y += height
 
