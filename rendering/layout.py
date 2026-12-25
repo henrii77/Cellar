@@ -5,6 +5,8 @@ from math import ceil
 
 # Sublime adds this much space on either side of an inline phantom.
 INLINE = 5
+# The canvas body uses a negative right margin to overlap the native inset.
+CANVAS_OVERLAP = INLINE + 1
 
 
 def pixels(value, default):
@@ -75,9 +77,10 @@ class Layout:
 
     @property
     def preview_width(self):
-        # Reserve both native inline insets as well as the caret. Otherwise
-        # the marker can wrap onto a dark row at some font sizes.
-        return max(1, self.width - 2 * INLINE - ceil(self.em) - 1)
+        # Reserve the caret and both inline insets once. The negative CSS
+        # margin already removes part of the painted width from the row.
+        available = self.width - 2 * INLINE - ceil(self.em) - 1
+        return max(1, available + CANVAS_OVERLAP)
 
     @property
     def preview_content_width(self):

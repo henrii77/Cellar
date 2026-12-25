@@ -3,7 +3,7 @@
 import unittest
 from dataclasses import replace
 
-from rendering.layout import INLINE, Layout, wrap_position
+from rendering.layout import CANVAS_OVERLAP, INLINE, Layout, wrap_position
 from rendering.plan import CellPlan, PlanIndex
 
 
@@ -28,11 +28,17 @@ class Geometry(unittest.TestCase):
         for width in (375, 960, 1905):
             for em in (6, 7, 9, 10.8, 12, 16.8, 19.2):
                 g = Layout.measure(width, 25, em, 22, {})
-                self.assertLess(g.fold + g.preview_width + 2 * INLINE + em, g.total)
+                painted = g.preview_width - CANVAS_OVERLAP
+                self.assertLess(g.fold + painted + 2 * INLINE + em, g.total)
                 self.assertLessEqual(
                     g.preview_content_width + 2 * (g.margin + g.padding + 1), g.preview_width
                 )
                 self.assertGreaterEqual(g.preview_width, g.inner)
+
+    def test_preview_reaches_right_margin_at_sample_zoom(self):
+        for width in (375, 960, 1905):
+            g = Layout.measure(width, 21, 9, 22, {})
+            self.assertGreaterEqual(g.preview_width - CANVAS_OVERLAP, width - g.margin)
 
     def test_top_padding_does_not_move_horizontal_edges(self):
         custom = Layout.measure(720, 20, 9, 0, {"notebook_top_padding": 0})

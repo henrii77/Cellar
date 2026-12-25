@@ -11,7 +11,7 @@ from ..notebook_colors import blend
 from .decorations import Decorations, rect
 from .frames import BUDGET, visible_range
 from .images import execution_badge, solid_image
-from .layout import INLINE, Layout
+from .layout import CANVAS_OVERLAP, INLINE, Layout
 from .outputs import CSS, Outputs
 from .plan import CellPlan, PlanIndex
 
@@ -312,7 +312,7 @@ class Renderer:
             )
 
         top = g.top if head == 0 else 0
-        canvas_style = f"background-color:{d.canvas};margin-right:-{INLINE + 1}px"
+        canvas_style = f"background-color:{d.canvas};margin-right:-{CANVAS_OVERLAP}px"
         width = g.preview_width if plan.preview else g.total
         if plan.preview:
             # The canvas image only sets a minimum width. Long paragraphs
