@@ -33,6 +33,10 @@ READY = ENV / "cellar-ready-v1"
 BOOKS = {}
 WAITING = []
 SIDE_MARGIN = 24
+# Sublime adds five pixels on either side of an inline phantom and
+# reserves five pixels after a right-aligned annotation.
+INLINE_MARGIN = 5
+CODE_PADDING = 16
 SETTING = "Cellar.sublime-settings"
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 R = sublime.Region
@@ -266,7 +270,7 @@ def code_scheme(name, source, bg, stripe):
         fold_marker=source,
     )
     scheme["rules"].append(
-        dict(scope="text.cellar source.python, meta.cell-code.cellar", background=source)
+        dict(scope="text.cellar source.python", background=source)
     )
     return scheme
 
@@ -302,15 +306,24 @@ def apply_scheme(view):
 
 
 @functools.lru_cache(maxsize=512)
-def solid_image(width, height, fill):
+def solid_image(width, height, fill, border=None):
+    """A solid rectangle, optionally with the top and sides of a code frame."""
     def chunk(tag, b):
         return struct.pack(">I", len(b)) + tag + b + struct.pack(">I", zlib.crc32(tag + b))
 
-    row = bytes(1) + bytes.fromhex(fill[1:7]) * width
+    pixel = bytes.fromhex(fill[1:7])
+    if border and width > 1:
+        color = bytes.fromhex(border[1:7])
+        first = color * width
+        row = color + pixel * (width - 2) + color
+    else:
+        first = row = pixel * width
+    # Each PNG row starts with filter type zero.
+    pixels = bytes(1) + first + (bytes(1) + row) * (height - 1)
     data = (
         bytes.fromhex("89504e470d0a1a0a")
         + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
-        + chunk(b"IDAT", zlib.compress(row * height))
+        + chunk(b"IDAT", zlib.compress(pixels))
         + chunk(b"IEND", b"")
     )
     return '<img width="%s" height="%s" src="data:image/png;base64,%s">' % (
@@ -320,7 +333,7 @@ def solid_image(width, height, fill):
     )
 
 
-def execution_badge(cell, left, background, running=False, queued=False, failed=False):
+def execution_badge(cell, background, running=False, queued=False, failed=False):
     count = cell.get("execution_count")
     outputs = cell.get("outputs", [])
     number = str(count) if isinstance(count, int) else "–"
@@ -337,7 +350,7 @@ def execution_badge(cell, left, background, running=False, queued=False, failed=
         label = "[–] Saved output"
     else:
         label = "[&nbsp;]"
-    return f'<body style="background-color:{background};margin:0;padding:0 0 0 {left}px;font-size:0.78rem;color:{color}">{label}</body>'
+    return f'<body style="background-color:{background};margin:0;padding:0;font-size:0.78rem;color:{color}">{label}</body>'
 
 
 class Notebook:
@@ -378,7 +391,7 @@ class Notebook:
         self.view.settings().set("gutter", gutter)
         self.view.settings().set("mini_diff", gutter and pref("keyboard") == "jupyter")
         self.view.settings().set("fold_buttons", False)
-        self.view.settings().set("margin", SIDE_MARGIN)
+        self.view.settings().set("margin", SIDE_MARGIN - INLINE_MARGIN)
 
     def set_notebook_path(self):
         settings = self.view.settings()
@@ -628,6 +641,7 @@ class Notebook:
             self.marker_state = None
             v.erase_phantoms("cellar.wrap")
             v.erase_phantoms("cellar.active")
+            v.erase_regions("cellar.right")
             self.wrap_state = None
             self.phantoms.update([])
             return
@@ -639,11 +653,10 @@ class Notebook:
         self.active_cell = self.current()
         metrics = self.layout_metrics()
         if metrics != getattr(self, "metrics", None):
-            # Automatic wrapping reserves a strip for the overlay scrollbar.
-            # Match the phantom width in fractional columns, leaving room for the caret.
+            # Include the header phantom’s trailing margin and caret allowance.
             width, _, em = metrics
             if em > 0:
-                v.settings().set("wrap_width", max(1, (width - 1.1) / em))
+                v.settings().set("wrap_width", max(1, (width + INLINE_MARGIN + 1) / em))
             self.metrics = metrics
         inset = max(4, round(v.em_width() * 0.6))
         # Sublime adds margins on both sides of each inline phantom.
@@ -676,16 +689,28 @@ class Notebook:
                     )
             self.markdown_previews = {k: self.markdown_previews[k] for k in previews}
 
-        # Only Markdown needs an inline spacer. In code it would cover the
-        # syntax background with a strip of canvas on each unwrapped line.
         pad = f'<body style="margin:0;padding:0 0 0 {inset}px;font-size:1px">&nbsp;</body>'
         edge = blend(self.canvas, style["foreground"], 0.125)
         width = max(1, self.metrics[0] - 1)
-        rule = solid_image(width, 1, edge)
+        # The header fills the invisible language row. Native source stays
+        # editable between an inline left stroke and a right annotation.
+        frame_width = max(1, self.metrics[0] - INLINE_MARGIN)
+        height = max(1, round(v.line_height()))
+        stroke = solid_image(1, height, edge)
+        padding = solid_image(CODE_PADDING - INLINE_MARGIN, height, self.source_bg)
+        margin = solid_image(SIDE_MARGIN - INLINE_MARGIN - 1, height, self.canvas)
+        left_edge = f"<body>{stroke}{padding}</body>"
+        right_edge = (
+            f'<body style="background-color:{self.source_bg};margin:0;padding:0">'
+            f'{stroke}{margin}</body>'
+        )
+        cap = "<body>" + solid_image(frame_width, height, self.source_bg, edge) + "</body>"
+        rule = solid_image(INLINE_MARGIN, 1, self.canvas) + solid_image(frame_width, 1, edge)
+        anchors = []
 
         active_panel = []
 
-        def panel_phantom(pt, content, key, top=False, bottom=False, layout=sublime.LAYOUT_BLOCK):
+        def panel_phantom(pt, content, key, top=False, layout=sublime.LAYOUT_BLOCK):
             def click(href):
                 if href.lower().startswith(("https://", "http://")):
                     sublime.run_command("open_url", {"url": href})
@@ -697,16 +722,11 @@ class Notebook:
                     self.schedule()
 
             panel = content
-            if top or bottom:
-                # Share one panel across adjacent cells. Its outer rules
-                # frame the code without drawing a seam under the output.
-                border = '<div style="font-size:1px">' + rule + "</div>"
+            if top:
+                # The output panel closes the code frame above it.
                 panel = (
                     f'<div style="background-color:{self.canvas}">'
-                    + (border if top else "")
-                    + content
-                    + (border if bottom else "")
-                    + "</div>"
+                    f'<div style="font-size:1px">{rule}</div>{content}</div>'
                 )
             # Attach the active output last. A later inline marker would be
             # vertically centered over the output plus the execution row.
@@ -746,8 +766,14 @@ class Notebook:
                     if not line.empty():
                         markdown_lines.append((line, pad))
             if code:
+                result.append(sublime.Phantom(R(head), cap, sublime.LAYOUT_INLINE))
+                for line in v.lines(R(start, end + 1)):
+                    result.append(sublime.Phantom(R(line.a), left_edge, sublime.LAYOUT_INLINE))
+                    anchors.append(R(line.b))
+                result.append(sublime.Phantom(R(end + 1), left_edge, sublime.LAYOUT_INLINE))
+                anchors.append(R(end + 1))
                 badge = execution_badge(
-                    cell, output_inset - 4, self.source_bg,
+                    cell, self.source_bg,
                     self.running == k, k in self.queued, k in self.failed,
                 )
                 result.append(sublime.Phantom(R(end + 1), badge, sublime.LAYOUT_INLINE))
@@ -815,19 +841,24 @@ class Notebook:
                     '<div class="result">Showing first 40 outputs. All outputs are saved.</div>'
                 )
             next_code = end + 2 < v.size() and v.substr(end + 2) == LANGUAGE["code"]
-            if code or next_code or sections:
+            if code or sections:
                 content = "".join(sections)
                 if content:
                     content = f'<div style="padding-left:{output_inset}px">' + content + "</div>"
                 elif code and next_code:
                     content = '<div style="font-size:0.48rem">&nbsp;</div>'
-                panel_phantom(end + 1, content, k, top=code, bottom=next_code)
+                panel_phantom(end + 1, content, k, top=code)
         for state in (self.table_anchors, self.table_images):
             for slot in state.keys() - tables:
                 del state[slot]
         self.cache = {key: self.cache[key] for key in self.visible_keys}
         v.erase_phantoms("cellar.active")
         self.phantoms.update(result)
+        # Keep decoration regions separate from the source spans and undo history.
+        v.add_regions(
+            "cellar.right", anchors, flags=sublime.NO_UNDO | sublime.HIDE_ON_MINIMAP,
+            annotations=[right_edge] * len(anchors), annotation_color=self.source_bg,
+        )
         state = (v.change_count(), metrics, self.canvas, tuple(v.folded_regions()))
         if state != getattr(self, "wrap_state", None):
             self.pad_markdown_wraps(markdown_lines, output_inset)
@@ -835,9 +866,13 @@ class Notebook:
         if dot_point is not None:
             # Measure after laying out the badge, which varies with execution state.
             x, _ = v.text_to_layout(dot_point)
-            left = int(width - x - 3 * v.em_width() - 10)
+            left = int(width - x - 3 * v.em_width() - SIDE_MARGIN)
             if left >= 0:
-                dot = f'<body style="margin:0;padding-left:{left}px;font-size:0.9rem;color:{self.marker_color}">●</body>'
+                bg = self.source_bg if self.model.cells[self.active_cell]["cell_type"] == "code" else self.canvas
+                dot = (
+                    f'<body style="background-color:{bg};margin:0;padding-left:{left}px;'
+                    f'font-size:0.9rem;color:{self.marker_color}">●</body>'
+                )
                 v.add_phantom("cellar.active", R(dot_point), dot, sublime.LAYOUT_INLINE)
         for panel in active_panel:
             v.add_phantom("cellar.active", panel.region, panel.content, panel.layout, panel.on_navigate)
