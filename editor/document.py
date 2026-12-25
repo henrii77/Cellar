@@ -518,13 +518,23 @@ def refresh_layout(token):
         group = window.get_view_index(v)[0]
         if group < 0 or window.active_view_in_group(group) != v:
             continue
-        changed, settled = d.motion.sample(tuple(map(int, v.viewport_extent())), now)
-        if d.motion.until:
-            delay = FRAME_MS
-        if changed or settled:
+        size = tuple(map(int, v.viewport_extent()))
+        changed, settled = d.motion.sample(size, now)
+        renderer = d.renderer
+        if settled or (changed and (d.redraw or d.invalid or not renderer.layout)):
             d.draw()
-        elif d.renderer.pending and not d.redraw and not d.invalid:
-            d.renderer.drain()
+        elif changed:
+            started = monotonic()
+            renderer.resize(size)
+            delay = min(delay, d.motion.interval(1000 * (monotonic() - started)))
+        elif d.motion.until and not d.redraw and not d.invalid:
+            renderer.track_scroll()
+        elif renderer.pending and not d.redraw and not d.invalid:
+            renderer.drain()
+        if d.motion.until and not changed:
+            delay = FRAME_MS
+        if not d.invalid and not d.motion.until:
+            renderer.remember_position()
         if now >= getattr(d, "next_check", 0) and not d.motion.until:
             d.next_check = now + 0.5
             check_style(d)

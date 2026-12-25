@@ -24,3 +24,17 @@ class Resize(unittest.TestCase):
         parts = [("a", 0, 2, 9000), ("b", 9002, 9004, 9010)]
         self.assertEqual(visible_range(parts, 100, 9001, 0), range(1))
         self.assertEqual(visible_range(parts, 9002, 9011, 0), range(1, 2))
+
+    def test_height_only_does_not_start_width_reflow(self):
+        motion = Motion()
+        motion.sample((900, 600), 0)
+        self.assertEqual(motion.sample((900, 380), 1), (True, False))
+        self.assertFalse(motion.until)
+
+    def test_frame_interval_recovers_after_slow_draws(self):
+        motion = Motion()
+        self.assertEqual(motion.interval(1), 16)
+        self.assertEqual(motion.interval(300), 50)
+        for _ in range(12):
+            motion.interval(4)
+        self.assertEqual(motion.interval(4), 16)

@@ -32,12 +32,14 @@ class Renderer:
         self.pending = {}
         self.deferred = set()
         self.output_html = {}
+        self.position = None
+        self.last_region = None
 
-    def measure(self):
+    def measure(self, width=None):
         v = self.view
         current_fold = max(0, -v.settings().get("margin", -INLINE) - INLINE)
         return Layout.measure(
-            v.viewport_extent()[0] - INLINE - current_fold,
+            (v.viewport_extent()[0] if width is None else width) - INLINE - current_fold,
             v.line_height(),
             v.em_width(),
             bool(self.doc.markdown_previews),
@@ -48,6 +50,7 @@ class Renderer:
         for key, layer in self.cells.items():
             layer.dispose()
             self.outputs.forget(key)
+        self.position = None
         self.cells.clear()
         self.pending.clear()
         self.deferred.clear()
@@ -95,17 +98,34 @@ class Renderer:
                 session.revisions[key],
             )
 
-    def draw(self):
-        d, v = self.doc, self.view
-        self.viewport_height = int(v.viewport_extent()[1])
-        if d.invalid:
-            d.clear_marker()
-            self.clear()
+    def remember_position(self):
+        v = self.view
+        y = v.viewport_position()[1]
+        if self.position and self.position[:2] == (y, v.change_count()):
             return
-        d.active_cell = d.current()
-        d.empty_carets = d.empty_line_carets()
-        self.sync_folds()
-        layout = self.measure()
+        point = v.visible_region().begin()
+        self.position = (y, v.change_count(), point, v.text_to_layout(point)[1] - y)
+
+    def resize(self, size):
+        """Reuse committed plans until the width settles or content changes."""
+        self.viewport_height = size[1]
+        layout = self.measure(size[0])
+        if layout == self.layout:
+            if self.doc.motion.until:
+                self.track_scroll()
+            self.fill()
+            return
+        self.apply_layout(layout)
+        self.theme["width"] = layout.output_width
+        self.drain(resizing=True)
+
+    def track_scroll(self):
+        region = self.view.visible_region()
+        if self.last_region != (region.begin(), region.end()):
+            self.drain(resizing=True)
+
+    def apply_layout(self, layout):
+        v, d = self.view, self.doc
         if layout != self.layout:
             self.layout = layout
             margin = -INLINE - layout.fold
@@ -117,6 +137,19 @@ class Renderer:
         if d.scheme_files and ruler != self.ruler:
             self.ruler = ruler
             v.settings().set("rulers", ruler)
+
+    def draw(self):
+        d, v = self.doc, self.view
+        self.viewport_height = int(v.viewport_extent()[1])
+        if d.invalid:
+            d.clear_marker()
+            self.clear()
+            return
+        d.active_cell = d.current()
+        d.empty_carets = d.empty_line_carets()
+        self.sync_folds()
+        layout = self.measure()
+        self.apply_layout(layout)
         foreground = v.style()["foreground"]
         self.theme = dict(foreground=foreground, background=d.canvas, width=layout.output_width)
         self.edge = blend(d.canvas, foreground, 0.18) if layout.border else d.source_bg
@@ -158,42 +191,65 @@ class Renderer:
             d.align_pending = False
             d.align_cell()
 
-    def drain(self):
+    def drain(self, resizing=False):
         """Keep old layers mounted until their replacements can be drawn."""
         v, d = self.view, self.doc
         parts = d.model.parts
         region = v.visible_region()
         first = region.begin()
-        anchor = v.text_to_layout(first)[1]
+        self.last_region = (first, region.end())
         x, y = v.viewport_position()
-        visible = visible_range(parts, first, region.end())
+        if d.motion.until and self.position and self.position[:2] == (y, v.change_count()):
+            _, _, point, offset = self.position
+        else:
+            point = first
+            offset = v.text_to_layout(point)[1] - y
         painted = set()
 
-        def update(key):
-            _, head, start, end = self.pending.pop(key)
+        def update(part):
+            key, head, start, end = part
+            self.pending.pop(key, None)
             if key not in self.cells:
                 self.cells[key] = Decorations(v, key)
             self.paint(self.index.previous[key], head, start, end, self.gutter)
             painted.add(key)
 
         deadline = monotonic() + BUDGET
-        for i in visible:
-            key = parts[i][0]
-            if key in self.pending:
-                update(key)
+        if resizing:
+            # Native wrapping has already moved the old visible region. Paint
+            # from the saved reading position and remeasure after each cell.
+            start = visible_range(parts, point, point, 0).start
+            update(parts[start])
+            bottom = v.text_to_layout(point)[1] - offset + self.viewport_height
+            for i in range(start + 1, len(parts)):
+                if v.text_to_layout(parts[i][1])[1] >= bottom:
+                    break
+                update(parts[i])
+        else:
+            for i in visible_range(parts, first, region.end()):
+                key = parts[i][0]
+                if key in self.pending:
+                    update(parts[i])
         if not d.motion.until:
             while self.pending and (not painted or monotonic() < deadline):
-                update(next(iter(self.pending)))
+                update(next(iter(self.pending.values())))
         self.last_painted = painted
-        if not self.pending:
+        if not self.pending and not resizing:
             self.outputs.collect()
-        key, _, _, end = parts[-1]
+        self.fill()
+        if not d.motion.until and painted:
+            self.position = None
+        if painted and y > 0 and not getattr(d, "align_pending", False):
+            target = max(0, v.text_to_layout(point)[1] - offset)
+            if abs(target - y) >= 1:
+                v.set_viewport_position((x, target), False)
+            if d.motion.until:
+                self.position = (target, v.change_count(), point, offset)
+
+    def fill(self):
+        key, _, _, end = self.doc.model.parts[-1]
         if key in self.cells and key not in self.pending:
             self.cells[key].fill_viewport(end + 1)
-        if painted and y > 0 and not getattr(d, "align_pending", False):
-            delta = v.text_to_layout(first)[1] - anchor
-            if delta:
-                v.set_viewport_position((x, max(0, y + delta)), False)
 
     def content(self, plan, cell):
         key = plan.key
@@ -212,7 +268,7 @@ class Renderer:
             return cached[1]
         if self.doc.motion.until and cached and cached[0][0] == plan.output_revision:
             self.deferred.add(key)
-            return cached[1]
+            return self.outputs.resized(key, self.layout.output_width, cached[1])
         self.outputs.dependencies[key] = set()
         body = self.outputs.render(key, cell["outputs"], self.theme, self.layout)
         self.output_html[key] = (signature, body)

@@ -30,6 +30,11 @@ pre{margin:0;font-family:monospace}
 </style>"""
 
 
+def dimensions(width, height, available):
+    shown = max(1, min(width, available))
+    return f'width="{shown}" height="{max(1, round(shown * height / width))}"'
+
+
 class Outputs:
     def __init__(self, session, index):
         self.session = session
@@ -38,9 +43,11 @@ class Outputs:
         self.dependencies = {}
         self.table_anchors = {}
         self.table_images = {}
+        self.images = {}
 
     def forget(self, key):
         self.dependencies.pop(key, None)
+        self.images.pop(key, None)
         for mapping in (self.table_anchors, self.table_images):
             for slot in list(mapping):
                 if slot[0] == key:
@@ -65,9 +72,26 @@ class Outputs:
             self.session.worker.send(op, key=key, **kw)
         return self.cache[key] or {}
 
+    def resized(self, key, width, body):
+        # Only substitute the dimensions of images we generated. Avoid decoding,
+        # hashing or re-parsing embedded image data on each frame.
+        chunks = []
+        previous = 0
+        for start, stop, natural, height in self.images.get(key, ()):
+            attrs = dimensions(natural, height, width)
+            if attrs != body[start:stop]:
+                chunks.extend((body[previous:start], attrs))
+                previous = stop
+        if not chunks:
+            return body
+        chunks.append(body[previous:])
+        return "".join(chunks)
+
     def render(self, k, outputs, theme, layout):
         columns = layout.columns
         sections = []
+        images = self.images[k] = []
+        length = 0
         for j, out in enumerate(outputs[:40]):
             raw = out.get("data", {}).get("text/html")
             slot = (k, j)
@@ -88,22 +112,15 @@ class Outputs:
                 item = self.preview(k, "render", output=out)
             if not item:
                 continue
+            attrs = None
             if "table" in item:
                 content = item["table"]
             elif "image" in item:
-                imgwidth = min(
-                    theme["width"],
-                    int(item["width"] * (0.5 if "caption" in item else 1)),
-                )
-                content = (
-                    '<img width="'
-                    + str(max(imgwidth, 1))
-                    + '" height="'
-                    + str(max(1, round(imgwidth * item["height"] / item["width"])))
-                    + '" src="data:image/png;base64,'
-                    + item["image"]
-                    + '">'
-                )
+                scale = 0.5 if "caption" in item else 1
+                natural = max(1, int(item["width"] * scale))
+                height = item["height"] * natural / item["width"]
+                attrs = dimensions(natural, height, theme["width"])
+                content = f'<img {attrs} src="data:image/png;base64,{item["image"]}">'
                 if item.get("caption"):
                     content += "<br>" + wrap_text(item["caption"], columns)
             else:
@@ -118,6 +135,10 @@ class Outputs:
                 + content
                 + "</div>"
             )
+            if attrs:
+                start = length + sections[-1].index(attrs)
+                images.append((start, start + len(attrs), natural, height))
+            length += len(sections[-1])
         if len(outputs) > 40:
             sections.append(
                 '<div class="result">Showing first 40 outputs. All outputs are saved.</div>'

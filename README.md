@@ -168,9 +168,9 @@ Open a notebook and choose **Set Up** if prompted. Save open notebooks before re
 
 ### Rendering and resize behavior
 
-V2 checks the viewport every 64 ms at rest and targets 16 ms between checks during a resize. Sublime controls actual scheduling. During a drag the renderer prioritizes visible cells and two neighbors on each side. Short rows use temporary right-edge annotations. Existing rich outputs retain their previous dimensions until the viewport has been stable for 140 ms. The renderer then restores precise edges and refreshes offscreen cells in small batches with a 6 ms target. A single expensive cell can exceed this budget.
+During a width change, Cellar reuses the current cell plans. It starts at the first visible text position and measures each cell as it draws to account for changes in wrapping. Plots scale proportionally from cached images. Tables keep their current page during the drag. Height-only changes adjust the empty space below the final cell.
 
-V2 still compares plans for every cell and retains mounted decorations to preserve scroll geometry. Each pending cell has one entry, replaced when a newer layout arrives. Selection changes reuse cached line breaks and output HTML. The worker handles table parsing and pagination. When a batch changes heights above the viewport, Cellar compensates for movement of the first visible buffer position.
+Cellar checks the viewport every 32 ms at rest and targets 16–32 ms between checks during a drag, depending on recent drawing time. Sublime controls actual scheduling. Once the width has been stable for 140 ms, Cellar restores precise edges and refreshes offscreen cells in batches with a 6 ms target. A single expensive cell can exceed this budget. Decorations stay mounted to preserve scroll geometry.
 
 With V2 installed, [tools/benchmark.py](tools/benchmark.py) times nine simulated width changes in a 200-cell scratch notebook and checks that all V2 cells reach the final width. The benchmark temporarily blocks Sublime. It measures redraw calls and excludes deferred work, event scheduling and screen presentation.
 
