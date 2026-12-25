@@ -4,8 +4,6 @@ Edit and run Jupyter notebooks in Sublime Text. SublBook supports local Python k
 
 ![Bike Share notebook in SublBook with a Markdown table and equation, Python cells, a pandas DataFrame and a Matplotlib chart comparing weekday and weekend rides](docs/images/bike-share.png)
 
-Explore [Bike Share.ipynb](examples/Bike%20Share.ipynb) for a worked example with pandas, Matplotlib, Markdown tables and an equation.
-
 ## Installation
 
 SublBook has been tested on macOS with Sublime Text 4 build 4215 and its Python 3.14 plugin host. Install Python 3 on your PATH and either `uv` or Python 3.10+ with `pip` and `venv`.
