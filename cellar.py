@@ -34,6 +34,8 @@ READY = ENV / "cellar-ready-v1"
 BOOKS = {}
 WAITING = []
 SIDE_MARGIN = 24
+STRIPE_WIDTH = 3
+STRIPE_LEFT = 12
 # Sublime adds five pixels on either side of an inline phantom and
 # reserves five pixels after a right-aligned annotation.
 INLINE_MARGIN = 5
@@ -394,6 +396,7 @@ class Notebook:
         self.view.settings().set("mini_diff", gutter and pref("keyboard") == "jupyter")
         self.view.settings().set("fold_buttons", False)
         # Move the leading transparent inset of inline phantoms off the canvas.
+        self.fold_inset = 0
         self.view.settings().set("margin", -INLINE_MARGIN)
         self.view.settings().set("scroll_past_end", False)
 
@@ -632,7 +635,7 @@ class Notebook:
     def layout_metrics(self):
         v = self.view
         # The leading inline inset is scrolled off the left of the canvas.
-        width = max(1, int(v.viewport_extent()[0]) - INLINE_MARGIN)
+        width = max(1, int(v.viewport_extent()[0]) - INLINE_MARGIN - self.fold_inset)
         return width, v.line_height(), v.em_width()
 
     def paint_margin(self):
@@ -640,7 +643,7 @@ class Notebook:
         # fills that space through the full viewport without affecting wrapping.
         width, _, em = self.metrics
         if em > 0 and self.scheme_files:
-            center = width + INLINE_MARGIN - SIDE_MARGIN / 2
+            center = width + self.fold_inset + INLINE_MARGIN - SIDE_MARGIN / 2
             self.view.settings().set("rulers", [[center / em, "solid", SIDE_MARGIN]])
 
     def preview_columns(self):
@@ -670,8 +673,15 @@ class Notebook:
         style = v.style()
         theme = dict(foreground=style["foreground"], background=self.canvas)
         self.active_cell = self.current()
+        # Sublime draws the native fold marker before the first inline
+        # decoration. Clip its two columns and compensate in the left padding.
+        fold_inset = math.ceil(2 * v.em_width()) if self.markdown_previews else 0
+        shifted = fold_inset != self.fold_inset
+        if shifted:
+            self.fold_inset = fold_inset
+            v.settings().set("margin", -INLINE_MARGIN - fold_inset)
         metrics = self.layout_metrics()
-        if metrics != getattr(self, "metrics", None):
+        if shifted or metrics != getattr(self, "metrics", None):
             self.metrics = metrics
             self.paint_margin()
         output_inset = SIDE_MARGIN + CELL_PADDING + INLINE_MARGIN + 1
@@ -710,11 +720,25 @@ class Notebook:
         stroke = solid_image(1, height, edge)
         padding = solid_image(CELL_PADDING - INLINE_MARGIN, height, self.source_bg)
         outside = solid_image(SIDE_MARGIN, height, self.canvas)
-        left_edge = f"<body>{outside}{stroke}{padding}</body>"
+        plain = solid_image(SIDE_MARGIN + fold_inset, height, self.canvas)
+        marked = (
+            solid_image(STRIPE_LEFT + fold_inset, height, self.canvas)
+            + solid_image(STRIPE_WIDTH, height, self.marker_color)
+            + solid_image(SIDE_MARGIN - STRIPE_LEFT - STRIPE_WIDTH, height, self.canvas)
+        )
         header = solid_image(frame_width, height, self.source_bg, edge)
         canvas_style = f"background-color:{self.canvas};margin-right:-{INLINE_MARGIN + 1}px"
-        cap = f'<body style="{canvas_style}">{outside}{header}{outside}</body>'
-        canvas_width = f'<div style="font-size:1px">{solid_image(self.metrics[0], 1, self.canvas)}</div>'
+
+        def with_stripe(body, active):
+            if not active:
+                return body
+            return (
+                f'<div style="margin-left:{STRIPE_LEFT + fold_inset}px;border-left:{STRIPE_WIDTH}px solid '
+                f'{self.marker_color};padding-left:{SIDE_MARGIN - STRIPE_LEFT - STRIPE_WIDTH}px">'
+                f'{body}</div>'
+            )
+
+        canvas_width = f'<div style="font-size:1px">{solid_image(self.metrics[0] + fold_inset, 1, self.canvas)}</div>'
         inner_width = solid_image(max(1, frame_width - 2 * CELL_PADDING - 2), 1, self.source_bg)
         source_lines = []
         folded = []
@@ -741,18 +765,22 @@ class Notebook:
             cell = self.model.cells[k]
             code = cell["cell_type"] == "code"
             selected = k == self.active_cell and v.is_read_only()
-            active = selected and not v.settings().get("gutter")
-            dot = f'<span style="color:{self.marker_color}"> ●</span>' if active else ""
+            active = k == self.active_cell and not v.settings().get("gutter")
+            inset = 0 if active else SIDE_MARGIN + fold_inset
             if k in previews:
                 # Keep the text aligned with source even without the 1px frame.
                 preview = (
-                    f'<div class="cellmd" style="margin:0 {SIDE_MARGIN}px;'
+                    f'<div class="cellmd" style="margin:0 {SIDE_MARGIN}px 0 {inset}px;'
                     f'padding:{CELL_PADDING + 1}px">{previews[k]}</div>'
                 )
-                panel_phantom(head, MARKDOWN_STYLE + preview + canvas_width, k)
+                panel_phantom(head, MARKDOWN_STYLE + with_stripe(preview, active) + canvas_width, k)
                 folded.append(R(head, end))
                 # The native fold indicator takes two columns on the next row.
-                remaining = max(1, self.metrics[0] - round(2 * v.em_width()) - INLINE_MARGIN - 1 - math.ceil(v.em_width()))
+                marker_width = round(2 * v.em_width())
+                remaining = max(
+                    1, self.metrics[0] + fold_inset - marker_width
+                    - INLINE_MARGIN - 1 - math.ceil(v.em_width()),
+                )
                 spacer = solid_image(remaining, height, self.canvas)
                 result.append(sublime.Phantom(R(end), f"<body>{spacer}</body>", sublime.LAYOUT_INLINE))
             if selected and v.settings().get("gutter"):
@@ -767,6 +795,9 @@ class Notebook:
             if k not in previews:
                 # Attach after the invisible language marker so it cannot wrap
                 # onto an empty line after a viewport-wide header.
+                left = marked if active else plain
+                cap = f'<body style="{canvas_style}">{left}{header}{outside}</body>'
+                left_edge = f"<body>{left}{stroke}{padding}</body>"
                 result.append(sublime.Phantom(R(head + 1), cap, sublime.LAYOUT_INLINE))
                 for line in v.lines(R(start, end + 1)):
                     result.append(sublime.Phantom(R(line.a), left_edge, sublime.LAYOUT_INLINE))
@@ -840,19 +871,20 @@ class Notebook:
             # phantom would leave a native background gap above and below.
             content = "".join(sections)
             if content:
-                content = f'<div style="padding-left:{output_inset - INLINE_MARGIN}px">{content}</div>'
+                content = f'<div style="padding-left:{output_inset - INLINE_MARGIN + fold_inset}px">{content}</div>'
             if k in previews:
-                footer = f'<div style="padding-left:{SIDE_MARGIN + CELL_PADDING}px">{dot or "&nbsp;"}</div>'
+                footer = "<div>&nbsp;</div>"
             else:
                 badge = execution_badge(
                     cell, self.running == k, k in self.queued, k in self.failed
                 ) if code else "&nbsp;"
                 footer = (
-                    f'<div style="margin:0 {SIDE_MARGIN}px;padding:3px {CELL_PADDING}px 0;'
+                    f'<div style="margin:0 {SIDE_MARGIN}px 0 {inset}px;padding:3px {CELL_PADDING}px 0;'
                     f'background-color:{self.source_bg};border-left:1px solid {edge};'
                     f'border-right:1px solid {edge};border-bottom:1px solid {edge}">'
-                    f'{badge}{dot}<div style="font-size:1px">{inner_width}</div></div>'
+                    f'{badge}<div style="font-size:1px">{inner_width}</div></div>'
                 )
+                footer = with_stripe(footer, active)
                 if not content and end + 2 < v.size():
                     content = '<div style="font-size:0.48rem">&nbsp;</div>'
             panel_phantom(end + 1, footer + content + canvas_width, k)
@@ -868,7 +900,7 @@ class Notebook:
         self.empty_carets = self.empty_line_carets()
         state = (
             v.change_count(), self.metrics, self.canvas, self.source_bg, edge,
-            tuple(v.folded_regions()), self.empty_carets,
+            fold_inset, tuple(v.folded_regions()), self.empty_carets, self.active_cell, v.is_read_only(),
         )
         if state != getattr(self, "wrap_state", None):
             v.erase_phantoms("cellar.ends")
@@ -902,7 +934,7 @@ class Notebook:
         # inline canvas as headers and outputs wherever it fits.
         v = self.view
         width, height, em = self.metrics
-        right = width - SIDE_MARGIN - 1
+        right = width + self.fold_inset - SIDE_MARGIN - 1
         spare = SIDE_MARGIN - INLINE_MARGIN - 1 - math.ceil(em)
         outside = solid_image(spare, round(height), self.canvas) if spare > 0 else ""
         carets = set(self.empty_carets)
