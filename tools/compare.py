@@ -10,15 +10,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def namespace(name):
-    return name.replace("cellar", "cellar_three", 1) if name.startswith("cellar") else name
+    return name.replace("cellar", "cellar_next", 1) if name.startswith("cellar") else name
 
 
 def build(packages):
     if not (packages / "Cellar/Cellar.sublime-syntax").exists():
         raise SystemExit("The original Cellar package must be installed.")
-    dest = packages / "ZCellarV3"
+    dest = packages / "ZCellarV2"
     if dest.exists():
-        raise SystemExit(f"{dest} already exists. Close V3 tabs and move that package aside first.")
+        raise SystemExit(f"{dest} already exists. Close V2 tabs and move that package aside first.")
     # Stage outside Packages so Sublime never loads a partial installation.
     with tempfile.TemporaryDirectory(dir=packages.parent) as stage:
         target = Path(stage)
@@ -35,7 +35,7 @@ def build(packages):
             shutil.copytree(
                 ROOT / name, target / name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc")
             )
-        shutil.copy2(ROOT / "Cellar.sublime-settings", target / "CellarV3.sublime-settings")
+        shutil.copy2(ROOT / "Cellar.sublime-settings", target / "CellarV2.sublime-settings")
         for name in ("Default.sublime-commands", "Default.sublime-keymap"):
             entries = json.loads((ROOT / name).read_text())
             for item in entries:
@@ -43,14 +43,14 @@ def build(packages):
                 for context in item.get("context", []):
                     key = context["key"]
                     context["key"] = (
-                        "setting.cellar_three" if key == "setting.cellar" else namespace(key)
+                        "setting.cellar_next" if key == "setting.cellar" else namespace(key)
                     )
                 if "caption" in item:
-                    item["caption"] = item["caption"].replace("Cellar:", "Cellar V3:")
+                    item["caption"] = item["caption"].replace("Cellar:", "Cellar V2:")
                     for key, value in item.get("args", {}).items():
                         if isinstance(value, str):
-                            item["args"][key] = value.replace("/Cellar/", "/ZCellarV3/").replace(
-                                "Cellar.sublime-settings", "CellarV3.sublime-settings"
+                            item["args"][key] = value.replace("/Cellar/", "/ZCellarV2/").replace(
+                                "Cellar.sublime-settings", "CellarV2.sublime-settings"
                             )
             (target / name).write_text(json.dumps(entries, indent=2))
         target.rename(dest)

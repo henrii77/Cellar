@@ -18,11 +18,11 @@ class Comparison(unittest.TestCase):
             sentinel = original / "cellar.py"
             sentinel.write_text("original")
             build(packages)
-            dest = packages / "ZCellarV3"
+            dest = packages / "ZCellarV2"
             commands = json.loads((dest / "Default.sublime-commands").read_text())
-            self.assertIn("cellar_three_rebuild", {c["command"] for c in commands})
-            self.assertTrue(all(c["caption"].startswith("Cellar V3:") for c in commands))
-            self.assertTrue((dest / "CellarV3.sublime-settings").exists())
+            self.assertIn("cellar_next_rebuild", {c["command"] for c in commands})
+            self.assertTrue(all(c["caption"].startswith("Cellar V2:") for c in commands))
+            self.assertTrue((dest / "CellarV2.sublime-settings").exists())
             self.assertFalse((dest / "notebook_lsp.py").exists())
             with self.assertRaises(SystemExit):
                 build(packages)

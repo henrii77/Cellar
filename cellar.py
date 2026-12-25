@@ -158,7 +158,7 @@ class CellarModeCommand(sublime_plugin.TextCommand):
 if COMPARISON:
     for _name, _command in list(globals().items()):
         if _name.startswith("Cellar") and _name.endswith("Command"):
-            _command.__name__ = _name.replace("Cellar", "CellarThree", 1)
+            _command.__name__ = _name.replace("Cellar", "CellarNext", 1)
 
 
 def plugin_unloaded():
