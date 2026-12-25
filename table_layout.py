@@ -4,7 +4,7 @@ from functools import lru_cache
 from html import escape
 from html.parser import HTMLParser
 from textwrap import wrap
-from unicodedata import east_asian_width, combining
+from unicodedata import combining, east_asian_width
 
 
 class _Rows(HTMLParser):
@@ -72,7 +72,7 @@ def column_page(minimum, budget, gap, anchor, pin_index):
     return indices, page
 
 
-def page_controls(page, output):
+def page_controls(page, output, action="columns", label="Columns"):
     if not page:
         return ""
 
@@ -80,9 +80,9 @@ def page_controls(page, output):
         target = page[direction]
         if target is None:
             return '<span style="color:color(var(--foreground) a(0.35))">' + symbol + "</span>"
-        return f'<a href="columns-{output}-{target}">{symbol}</a>'
+        return f'<a href="{action}-{output}-{target}">{symbol}</a>'
 
-    label = "Columns {first}–{last} of {total}".format(**page)
+    label += " {first}–{last} of {total}".format(**page)
     return (
         '<div style="font-size:0.85rem;padding:0 0 0.4rem 0">'
         + arrow("prev", "◀")
@@ -118,7 +118,58 @@ def table_preview(raw, width_px, em, bg, fg, anchor=0):
         for ch in val
     ):
         return None
-    widths = [max(2, min(36, max(map(len, col)))) for col in zip(*rows)]
+    return render_rows(rows, width_px, em, bg, fg, anchor)
+
+
+def markdown_table(rows, align, width_px, em, bg, fg, index, column=0, row=0, links=None):
+    """Use the output grid, retaining every Markdown row and long cell value."""
+    count = len(rows) - 1
+    size = 25
+    row = min(row, max(0, count - 1) // size * size)
+    controls = ""
+    if count > size:
+        page = dict(
+            first=row + 1,
+            last=min(count, row + size),
+            total=count,
+            prev=row - size if row else None,
+            next=row + size if row + size < count else None,
+        )
+        controls = page_controls(page, index, "mdrow", "Rows")
+        rows = rows[:1] + rows[row + 1 : row + 1 + size]
+    targets = {
+        (i - row if i else 0, j): href
+        for (i, j), href in (links or {}).items()
+        if i == 0 or row < i <= row + size
+    }
+    body, page = render_rows(rows, width_px, em, bg, fg, column, align, targets)
+    controls += page_controls(page, index, "mdcol")
+    return '<div style="margin:0.4rem 0">' + controls + body + "</div>"
+
+
+def display_width(value):
+    if value.isascii():
+        return len(value)
+    return sum(0 if combining(c) else 2 if east_asian_width(c) in ("W", "F") else 1 for c in value)
+
+
+def wrap_cell(value, width):
+    lines = []
+    for line in wrap(value, width=width, break_on_hyphens=False):
+        start = used = 0
+        for pos, ch in enumerate(line):
+            size = display_width(ch)
+            if used and used + size > width:
+                lines.append(line[start:pos])
+                start, used = pos, 0
+            used += size
+        lines.append(line[start:])
+    return lines or [""]
+
+
+def render_rows(rows, width_px, em, bg, fg, anchor, align=None, links=None):
+    n = len(rows[0])
+    widths = [max(2, min(36, max(map(display_width, col)))) for col in zip(*rows)]
     numeric = [
         all(
             v.replace(".", "", 1).replace(",", "").lstrip("-+").isdigit()
@@ -130,13 +181,17 @@ def table_preview(raw, width_px, em, bg, fg, anchor=0):
     if not numeric:
         numeric = [False] * n
     columns = int(width_px / max(1, em * 0.92))
-    minimum = [w if numeric[j] else min(w, max(len(rows[0][j]), 7)) for j, w in enumerate(widths)]
+    minimum = [
+        w if numeric[j] else min(w, max(display_width(rows[0][j]), 7)) for j, w in enumerate(widths)
+    ]
     # Leave a space on either side of a one-pixel rule.
     gap = 2 + 1 / max(1, em * 0.92)
     indices, page = column_page(minimum, columns - 2, gap, anchor, rows[0][0] == "")
     n = len(indices)
     rows = [[row[j] for j in indices] for row in rows]
-    numeric = [numeric[j] for j in indices]
+    alignment = [
+        (align[j] if align else None) or ("right" if numeric[j] else "left") for j in indices
+    ]
     budget = max(1, int(columns - gap * (n - 1) - 2))
     widths = [min(widths[j], budget) for j in indices]
     minimum = [minimum[j] for j in indices]
@@ -153,9 +208,12 @@ def table_preview(raw, width_px, em, bg, fg, anchor=0):
     for i, row in enumerate(rows):
         parts = []
         for j, (value, width) in enumerate(zip(row, widths)):
-            lines = wrap(
-                value, width=width, max_lines=2, placeholder="…", break_on_hyphens=False
-            ) or [""]
+            if align is not None:
+                lines = wrap_cell(value, width)
+            else:
+                lines = wrap(
+                    value, width=width, max_lines=2, placeholder="…", break_on_hyphens=False
+                ) or [""]
             parts.append(lines)
         rendered = []
         height = max(map(len, parts))
@@ -171,8 +229,18 @@ def table_preview(raw, width_px, em, bg, fg, anchor=0):
             values = []
             for j, (lines, width) in enumerate(zip(parts, widths)):
                 value = lines[line] if line < len(lines) else ""
-                padded = value.rjust(width) if numeric[j] else value.ljust(width)
-                values.append(escape(padded).replace(" ", "&nbsp;"))
+                width += len(value) - display_width(value)
+                if alignment[j] == "center":
+                    padded = value.center(width)
+                elif alignment[j] == "right":
+                    padded = value.rjust(width)
+                else:
+                    padded = value.ljust(width)
+                label = escape(padded).replace(" ", "&nbsp;")
+                href = links.get((i, indices[j])) if links else None
+                if value and href:
+                    label = f'<a href="{escape(href)}">{label}</a>'
+                values.append(label)
             rendered.append("&nbsp;" + separator.join(values) + "&nbsp;")
         color = _shade(bg, fg, 0.135 if not i else 0.055 if i % 2 == 0 else 0)
         weight = "bold" if not i else "normal"

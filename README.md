@@ -105,6 +105,8 @@ Choose **Cellar: Use Vintage Keys** and enter Vintage command mode. To switch ba
 
 Cellar currently runs **Python only**. In Jupyter mode, press `Ctrl+Enter` on a Markdown cell to preview it or `Enter` to edit the source. Markdown previews use `mdpopups` from Package Control. Cellar renders math with Matplotlib without starting a kernel.
 
+Markdown previews wrap long web addresses while preserving the link destination. Pipe tables with a header and separator row use the same grid as DataFrame outputs. Use the arrows above a table to page through columns or move between groups of 25 rows. Editing the cell reveals the original Markdown.
+
 For Python hover information, definitions and references, install Sublime’s **LSP** package and make `pyrefly lsp` available on your PATH. You can also set `command` in `Packages/User/Cellar.sublime-settings` to point to your Pyrefly executable. Pyrefly analyzes code cells in notebook order and uses its own project environment, which may differ from the selected kernel.
 
 ## Kernel

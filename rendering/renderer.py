@@ -32,6 +32,7 @@ class Renderer:
         self.pending = {}
         self.deferred = set()
         self.output_html = {}
+        self.markdown_pages = {}
 
     def measure(self):
         v = self.view
@@ -52,6 +53,7 @@ class Renderer:
         self.pending.clear()
         self.deferred.clear()
         self.output_html.clear()
+        self.markdown_pages.clear()
         self.index.previous.clear()
         self.outputs.collect()
 
@@ -136,6 +138,9 @@ class Renderer:
             v.settings().get("font_face"),
         )
         plans, changed, removed = self.index.diff(self.plans(), context)
+        for key in self.markdown_pages.keys() & plans.keys():
+            if self.index.previous[key].source != plans[key].source:
+                del self.markdown_pages[key]
         for key in removed:
             layer = self.cells.pop(key, None)
             if layer:
@@ -143,6 +148,7 @@ class Renderer:
             self.pending.pop(key, None)
             self.deferred.discard(key)
             self.output_html.pop(key, None)
+            self.markdown_pages.pop(key, None)
             self.outputs.forget(key)
         if not d.motion.until:
             changed.update(self.deferred)
@@ -225,6 +231,13 @@ class Renderer:
             sublime.run_command("open_url", {"url": href})
         elif href.startswith("copy-"):
             self.doc.copy(key, int(href[5:]))
+        elif href.startswith(("mdcol-", "mdrow-")):
+            action, index, target = href.split("-")
+            pages = self.markdown_pages.setdefault(key, {})
+            col, row = pages.get(int(index), (0, 0))
+            pages[int(index)] = (int(target), row) if action == "mdcol" else (col, int(target))
+            self.index.dirty.add(key)
+            self.doc.schedule()
         elif href.startswith("columns-"):
             _, index, anchor = href.split("-")
             self.outputs.table_anchors[key, int(index)] = int(anchor)
@@ -245,7 +258,17 @@ class Renderer:
             )
 
         return fill_equations(
-            render_markdown(plan.source, layout.columns),
+            render_markdown(
+                plan.source,
+                layout.columns,
+                (
+                    max(1, layout.output_width - 16),
+                    layout.em,
+                    self.doc.canvas,
+                    self.theme["foreground"],
+                ),
+                tuple(self.markdown_pages.get(plan.key, {}).items()),
+            ),
             layout.columns,
             max(1, layout.output_width - 16),
             equation,
@@ -308,7 +331,7 @@ class Renderer:
         if plan.preview:
             preview = (
                 f'<div class="cellmd" style="{margin}padding:0 {g.padding + 1}px 0.2rem">'
-                f'{self.markdown(plan)}</div>'
+                f"{self.markdown(plan)}</div>"
             )
             fold = R(head, end + 1)
             footer = STYLE + stripe(preview)

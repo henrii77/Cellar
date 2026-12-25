@@ -1,6 +1,7 @@
 import unittest
+from html import unescape
 
-from text_layout import wrap_text
+from text_layout import wrap_text, wrap_token
 
 
 class TextLayoutTests(unittest.TestCase):
@@ -27,3 +28,16 @@ class TextLayoutTests(unittest.TestCase):
             wrap_text("  abc\n  def", 5),
             "&nbsp;&nbsp;abc<br>&nbsp;&nbsp;def",
         )
+
+    def test_proportional_url(self):
+        url = "https://example.org/" + "W" * 350 + "/end?a=1&b=2"
+        for width in (1, 15, 75, 165):
+            lines = wrap_token(url, width, link=True).split("<br>")
+            self.assertEqual(unescape("".join(lines)), url)
+            self.assertTrue(all(line.count("W") <= max(1, width // 2) for line in lines))
+        self.assertIn("/<br>", wrap_token(url, 40, link=True))
+        self.assertIn("&amp;", wrap_token(url, 40, link=True))
+
+    def test_proportional_text_escaping(self):
+        self.assertEqual(wrap_token("WiiW", 3), "Wi<br>iW")
+        self.assertEqual(wrap_token("<b>", 20), "&lt;b&gt;")

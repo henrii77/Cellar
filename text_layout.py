@@ -35,3 +35,33 @@ def wrap_text(value, columns):
             parts.append("&nbsp;" if ch == " " else escape(ch))
             column += width
     return "".join(parts)
+
+
+def wrap_token(value, columns, link=False):
+    """Budget proportional Markdown glyphs in half-columns, preserving link text."""
+    limit = 2 * max(1, columns)
+    lines = []
+    start = 0
+    while start < len(value):
+        used = 0
+        stop = start
+        boundary = None
+        while stop < len(value):
+            ch = value[stop]
+            units = 2 * _width(ch)
+            if units == 2:
+                if ch in "WMwm@%&":
+                    units = 4
+                elif ch.isupper() or ch.isdigit() or ch in "abcdeghnopquvxyz#=+":
+                    units = 3
+            if used + units > limit and stop > start:
+                break
+            used += units
+            stop += 1
+            if link and ch in "/?&#=" and used >= limit // 3:
+                boundary = stop
+        if stop < len(value) and boundary:
+            stop = boundary
+        lines.append(escape(value[start:stop]))
+        start = stop
+    return "<br>".join(lines)

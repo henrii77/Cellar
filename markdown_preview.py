@@ -1,10 +1,18 @@
 """Render only trusted minihtml tags from the Markdown syntax tree."""
 
+import re
 from functools import lru_cache
 from html import escape, unescape
-import re
 
-from .text_layout import wrap_text
+from .table_layout import markdown_table
+from .text_layout import wrap_text, wrap_token
+
+
+def web_link(node):
+    return type(node).__name__ in ("Link", "AutoLink", "Url") and re.fullmatch(
+        r"https?://[^\s]+", node.dest, re.I
+    )
+
 
 STYLE = """<style>
 div.cellmd {font-family:system; font-size:1.03rem; padding:0 0.75rem; margin:0}
@@ -21,8 +29,9 @@ div.cellmd {font-family:system; font-size:1.03rem; padding:0 0.75rem; margin:0}
 
 
 @lru_cache(maxsize=64)
-def render_markdown(source, columns):
+def parse_markdown(source):
     from mdpopups.marko import Markdown, MarkoExtension
+    from mdpopups.marko.ext.gfm.elements import Table, TableCell, TableRow, Url
     from mdpopups.marko.inline import InlineElement
 
     class Equation(InlineElement):
@@ -34,10 +43,40 @@ def render_markdown(source, columns):
         )
         priority = 6
 
-    def render(node, width):
+    extensions = MarkoExtension(elements=[Equation, Table, TableRow, TableCell, Url])
+    return Markdown(extensions=[extensions]).parse(source)
+
+
+def cell_text(node):
+    if isinstance(node.children, str):
+        return unescape(node.children) if type(node).__name__ == "RawText" else node.children
+    return "".join(cell_text(child) for child in node.children)
+
+
+@lru_cache(maxsize=64)
+def render_markdown(source, columns, table_style=None, pages=()):
+    anchors = dict(pages)
+    table_index = 0
+
+    def render(node, width, link=False):
+        nonlocal table_index
         kind = type(node).__name__
         if kind in ("LinkRefDef", "BlankLine"):
             return ""
+        if kind == "Table" and table_style:
+            index = table_index
+            table_index += 1
+            align = [cell.align for cell in node.children[0].children]
+            rows = [[cell_text(cell) for cell in row.children] for row in node.children]
+            links = {
+                (i, j): cell.children[0].dest
+                for i, row in enumerate(node.children)
+                for j, cell in enumerate(row.children)
+                if len(cell.children) == 1 and web_link(cell.children[0])
+            }
+            return markdown_table(
+                rows, align, *table_style, index, *anchors.get(index, (0, 0)), links=links
+            )
         if kind == "Equation":
             return "<math>" + escape(node.children) + "</math>"
         if kind == "HTMLBlock":
@@ -67,23 +106,23 @@ def render_markdown(source, columns):
         elif kind == "Quote":
             attrs = ' class="quote"'
             width -= 3
-        elif kind in ("Link", "AutoLink") and re.match(r"^https?://[^\s]+$", node.dest, re.I):
+        elif web_link(node):
             tag = "a"
+            link = True
             attrs = ' href="' + escape(node.dest) + '"'
         if isinstance(node.children, str):
             value = unescape(node.children) if kind == "RawText" else node.children
             # minihtml wraps prose at spaces but a long URL can widen the view.
-            body = re.sub(r"\S+", lambda m: wrap_text(m[0], max(1, width)), value)
+            body = re.sub(r"\S+", lambda m: wrap_token(m[0], width, link), value)
         else:
-            body = "".join(render(child, width) for child in node.children)
+            body = "".join(render(child, width, link) for child in node.children)
         if kind == "Image":
             return "<em>" + (body or "Image") + "</em>"
         if tag:
             return f"<{tag}{attrs}>{body}</{tag}>"
         return body
 
-    parser = Markdown(extensions=[MarkoExtension(elements=[Equation])])
-    return render(parser.parse(source), max(1, columns - 5))
+    return render(parse_markdown(source), max(1, columns - 5))
 
 
 def fill_equations(markup, columns, available, fetch):

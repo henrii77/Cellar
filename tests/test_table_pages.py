@@ -1,5 +1,12 @@
 import unittest
-from table_layout import column_page, page_controls, table_preview
+
+from table_layout import (
+    column_page,
+    markdown_table,
+    page_controls,
+    table_preview,
+    wrap_cell,
+)
 
 
 class TablePages(unittest.TestCase):
@@ -60,7 +67,9 @@ class TablePages(unittest.TestCase):
     def test_image_dividers(self):
         import base64
         import io
+
         from PIL import Image
+
         from backend.worker import table_png
 
         result = table_png([["A", "B", "C"], ["1", "2", "3"]],
@@ -71,3 +80,27 @@ class TablePages(unittest.TestCase):
         self.assertEqual(len(rules), 4)
         self.assertGreater(min(rules), 0)
         self.assertLess(max(rules), image.width - 1)
+
+    def test_markdown_pages(self):
+        rows = [["Column%d" % i for i in range(12)]] + [
+            ["R%dC%d" % (r, c) for c in range(12)] for r in range(57)
+        ]
+        args = (rows, [None]*12, 222, 10.8, "#303030", "#dedede", 3)
+        first = markdown_table(*args)
+        self.assertIn("Rows 1–25 of 57", first)
+        self.assertIn('href="mdrow-3-25"', first)
+        self.assertIn('href="mdcol-3-2"', first)
+        self.assertIn("R24C0", first)
+        last = markdown_table(*args, 11, 50, links={(57,11): "https://example.org/?a=1&b=2"})
+        self.assertIn('href="mdrow-3-25"', last)
+        self.assertIn("R56C11", last)
+        self.assertIn('href="https://example.org/?a=1&amp;b=2"', last)
+        self.assertNotIn("R24C0", last)
+
+    def test_markdown_cells(self):
+        rows = [["Header"], ["<b>"], ["1234567890"*10 + "END"]]
+        body = markdown_table(rows, ["center"], 152, 10, "#000000", "#ffffff", 0)
+        self.assertIn("&lt;b&gt;", body)
+        self.assertIn("END", body)
+        self.assertNotIn("…", body)
+        self.assertEqual(wrap_cell("中文中文", 4), ["中文", "中文"])
