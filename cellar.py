@@ -657,6 +657,10 @@ class Notebook:
         theme = dict(foreground=style["foreground"], background=self.canvas)
         self.active_cell = self.current()
         metrics = self.layout_metrics()
+        # Let the canvas reach the end of the right margin. Sublime counts
+        # both phantom insets and a caret pixel when wrapping a panel.
+        if metrics != getattr(self, "metrics", None) and metrics[2] > 0:
+            v.settings().set("wrap_width", (metrics[0] + 2 * INLINE_MARGIN + 1) / metrics[2])
         self.metrics = metrics
         output_inset = SIDE_MARGIN + CELL_PADDING + INLINE_MARGIN + 1
         theme["width"] = max(1, self.metrics[0] - SIDE_MARGIN - output_inset - 12)
@@ -702,9 +706,7 @@ class Notebook:
             f'{stroke}{margin}</body>'
         )
         header = solid_image(frame_width, height, self.source_bg, edge)
-        # With automatic wrapping, reserve the trailing phantom inset and
-        # one pixel of rounding space so Sublime never wraps the marker.
-        canvas_style = f"background-color:{self.canvas};margin-right:-{INLINE_MARGIN + 1}px"
+        canvas_style = f"background-color:{self.canvas}"
         cap = f'<body style="{canvas_style}">{outside}{header}{outside}</body>'
         canvas_width = f'<div style="font-size:1px">{solid_image(self.metrics[0], 1, self.canvas)}</div>'
         inner_width = solid_image(max(1, frame_width - 2 * CELL_PADDING - 2), 1, self.source_bg)
