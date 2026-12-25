@@ -189,3 +189,7 @@ PYTHON="$HOME/Library/Application Support/Sublime Text/Cellar/environment/bin/py
 ```
 
 The integration test starts local kernels and uses a temporary directory to check execution, interruption, restart, rich output, saving and file conflicts.
+
+## License
+
+[MIT](LICENSE)
