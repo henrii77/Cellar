@@ -1,6 +1,6 @@
-# SublBook for Sublime Text
+# SublBook — Jupyter Notebooks for Sublime Text
 
-Edit and run Jupyter notebooks in Sublime Text. SublBook supports local Python kernels, inline plots, DataFrame tables, syntax-highlighted Markdown and optional Pyrefly language support.
+Edit and run Jupyter notebooks directly in Sublime Text, with local Python kernels, inline plots, DataFrame tables, Markdown previews and code intelligence.
 
 ![Bike Share notebook in SublBook with a rendered Markdown table and equation, Python cells, a pandas DataFrame and a Matplotlib chart comparing weekday and weekend rides](docs/images/bike-share-preview.png)
 
