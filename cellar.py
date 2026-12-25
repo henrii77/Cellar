@@ -23,7 +23,7 @@ from .markdown_preview import STYLE as MARKDOWN_STYLE, fill_equations, render_ma
 from .notebook_colors import blend, legacy_layers, palette
 from .table_layout import page_controls, table_preview
 from .text_layout import wrap_text
-from .model import LANGUAGE, Model, blank, text
+from .model import Model, blank, text
 
 ROOT = Path(__file__).parent
 HOME = ROOT.parent.parent / "Cellar"
@@ -352,7 +352,7 @@ def execution_badge(cell, running=False, queued=False, failed=False):
         label = "[–] Saved output"
     else:
         label = "[&nbsp;]"
-    return f'<body style="margin:0;padding:0;font-size:0.78rem;color:{color}">{label}</body>'
+    return f'<span style="font-size:0.78rem;color:{color}">{label}</span>'
 
 
 class Notebook:
@@ -395,6 +395,7 @@ class Notebook:
         self.view.settings().set("fold_buttons", False)
         # Move the leading transparent inset of inline phantoms off the canvas.
         self.view.settings().set("margin", -INLINE_MARGIN)
+        self.view.settings().set("scroll_past_end", False)
 
     def set_notebook_path(self):
         settings = self.view.settings()
@@ -644,9 +645,9 @@ class Notebook:
             v.set_reference_document(self.body())
             self.marker_state = None
             v.erase_phantoms("cellar.wrap")
-            v.erase_phantoms("cellar.active")
             v.erase_regions("cellar.right")
             self.wrap_state = None
+            self.viewport_height = int(v.viewport_extent()[1])
             self.phantoms.update([])
             return
         result = []
@@ -693,9 +694,7 @@ class Notebook:
                     )
             self.markdown_previews = {k: self.markdown_previews[k] for k in previews}
 
-        pad = f'<body style="margin:0;padding:0 0 0 {inset}px;font-size:1px">&nbsp;</body>'
         edge = blend(self.canvas, style["foreground"], 0.18)
-        width = max(1, self.metrics[0] - 1)
         # The header fills the invisible language row. Native source stays
         # editable between an inline left stroke and a right annotation.
         frame_width = max(1, self.metrics[0] - 2 * SIDE_MARGIN)
@@ -710,18 +709,18 @@ class Notebook:
             f'{stroke}{margin}</body>'
         )
         header = solid_image(frame_width, height, self.source_bg, edge)
-        # Cover the trailing phantom inset before the header syntax takes over.
-        cap = f"<body>{outside}{header}{outside}</body>"
-        rule = (
-            solid_image(SIDE_MARGIN + INLINE_MARGIN, 1, self.canvas)
-            + solid_image(frame_width, 1, edge)
-            + solid_image(SIDE_MARGIN - 1, 1, self.canvas)
-        )
+        # The header, footer and output backgrounds all reach the viewport edges.
+        cap = f'<body>{outside}{header}{outside}</body>'
+        canvas_width = f'<div style="font-size:1px">{solid_image(self.metrics[0], 1, self.canvas)}</div>'
+        inner_width = solid_image(max(1, frame_width - CODE_PADDING - 2), 1, self.source_bg)
         anchors = []
 
-        active_panel = []
+        blank = f'<body>{solid_image(self.metrics[0], height, self.canvas)}</body>'
+        markdown_pad = f"<body>{outside}{solid_image(inset - SIDE_MARGIN, height, self.source_bg)}</body>"
+        plain_right = f'<body>{solid_image(SIDE_MARGIN - INLINE_MARGIN, height, self.canvas)}</body>'
+        annotations = []
 
-        def panel_phantom(pt, content, key, top=False, layout=sublime.LAYOUT_BLOCK):
+        def panel_phantom(pt, content, key):
             def click(href):
                 if href.lower().startswith(("https://", "http://")):
                     sublime.run_command("open_url", {"url": href})
@@ -732,36 +731,25 @@ class Notebook:
                     self.table_anchors[key, int(index)] = int(anchor)
                     self.schedule()
 
-            panel = content
-            if top:
-                # The output panel closes the code frame above it.
-                panel = (
-                    f'<div style="background-color:{self.canvas}">'
-                    f'<div style="font-size:1px">{rule}</div>{content}</div>'
-                )
-            # Attach the active output last. A later inline marker would be
-            # vertically centered over the output plus the execution row.
-            target = active_panel if active and layout == sublime.LAYOUT_BLOCK else result
-            target.append(sublime.Phantom(
-                R(pt), f'<body style="background-color:{self.canvas}">' + CSS + panel + "</body>", layout, click
+            result.append(sublime.Phantom(
+                R(pt), f'<body style="background-color:{self.canvas}">' + CSS + content + "</body>",
+                sublime.LAYOUT_INLINE, click
             ))
 
         markdown_lines = []
-        dot_point = None
+
         for k, head, start, end in self.model.parts:
             cell = self.model.cells[k]
             code = cell["cell_type"] == "code"
-            markdown = cell["cell_type"] == "markdown"
             selected = k == self.active_cell and v.is_read_only()
             active = selected and not v.settings().get("gutter")
-            if active:
-                dot_point = end + 1
+            dot = f'<span style="color:{self.marker_color}"> ●</span>' if active else ""
             if k in previews:
                 preview = (
                     f'<div style="padding-top:1rem">'
                     f'<div class="cellmd" style="padding-left:{output_inset - 4}px">{previews[k]}</div></div>'
                 )
-                panel_phantom(head, MARKDOWN_STYLE + preview, k, layout=sublime.LAYOUT_INLINE)
+                panel_phantom(head, MARKDOWN_STYLE + preview + canvas_width, k)
             if selected and v.settings().get("gutter"):
                 # The scratch view's native change stripe covers every visual
                 # row, including soft wraps. Only the reference omits the cell.
@@ -771,23 +759,25 @@ class Notebook:
                     reference = v.substr(R(0, head)) + "\u2064" + v.substr(R(end + 1, v.size()))
                     v.set_reference_document(reference)
                     self.marker_state = state
-            if markdown and k not in previews:
+            if not code and k not in previews:
+                result.append(sublime.Phantom(R(head), blank, sublime.LAYOUT_INLINE))
                 for line in v.lines(R(start, end + 1)):
-                    result.append(sublime.Phantom(R(line.begin()), pad, sublime.LAYOUT_INLINE))
+                    result.append(sublime.Phantom(R(line.begin()), markdown_pad, sublime.LAYOUT_INLINE))
+                    anchors.append(R(line.end()))
+                    annotations.append(plain_right)
                     if not line.empty():
-                        markdown_lines.append((line, pad))
+                        markdown_lines.append((line, markdown_pad))
             if code:
                 result.append(sublime.Phantom(R(head), cap, sublime.LAYOUT_INLINE))
                 for line in v.lines(R(start, end + 1)):
                     result.append(sublime.Phantom(R(line.a), left_edge, sublime.LAYOUT_INLINE))
                     anchors.append(R(line.b))
-                result.append(sublime.Phantom(R(end + 1), left_edge, sublime.LAYOUT_INLINE))
-                anchors.append(R(end + 1))
+                    annotations.append(right_edge)
                 badge = execution_badge(
                     cell,
                     self.running == k, k in self.queued, k in self.failed,
                 )
-                result.append(sublime.Phantom(R(end + 1), badge, sublime.LAYOUT_INLINE))
+
             outputs = [] if k in self.folded else cell.get("outputs", [])
             sections = []
             for j, out in enumerate(outputs[:40]):
@@ -851,41 +841,46 @@ class Notebook:
                 sections.append(
                     '<div class="result">Showing first 40 outputs. All outputs are saved.</div>'
                 )
-            next_code = end + 2 < v.size() and v.substr(end + 2) == LANGUAGE["code"]
-            if code or sections:
-                content = "".join(sections)
-                if content:
-                    content = f'<div style="padding-left:{output_inset}px">' + content + "</div>"
-                elif code and next_code:
+            # Put the footer and output on the same spacer row. A block
+            # phantom would leave a native background gap above and below.
+            content = "".join(sections)
+            if content:
+                content = f'<div style="padding-left:{output_inset - INLINE_MARGIN}px">{content}</div>'
+            if code:
+                footer = (
+                    f'<div style="margin:0 {SIDE_MARGIN}px;padding:3px 0 0 {CODE_PADDING}px;'
+                    f'background-color:{self.source_bg};border-left:1px solid {edge};border-right:1px solid {edge};border-bottom:1px solid {edge}">'
+                    f'{badge}{dot}<div style="font-size:1px">{inner_width}</div></div>'
+                )
+                if not content and end + 2 < v.size():
                     content = '<div style="font-size:0.48rem">&nbsp;</div>'
-                panel_phantom(end + 1, content, k, top=code)
+            else:
+                footer = f'<div style="padding-left:{SIDE_MARGIN}px">{dot or "&nbsp;"}</div>'
+            panel_phantom(end + 1, footer + content + canvas_width, k)
         for state in (self.table_anchors, self.table_images):
             for slot in state.keys() - tables:
                 del state[slot]
         self.cache = {key: self.cache[key] for key in self.visible_keys}
-        v.erase_phantoms("cellar.active")
         self.phantoms.update(result)
         # Keep decoration regions separate from the source spans and undo history.
         v.add_regions(
             "cellar.right", anchors, flags=sublime.NO_UNDO | sublime.HIDE_ON_MINIMAP,
-            annotations=[right_edge] * len(anchors), annotation_color=self.source_bg,
+            annotations=annotations, annotation_color=self.source_bg,
         )
         state = (v.change_count(), metrics, self.canvas, tuple(v.folded_regions()))
         if state != getattr(self, "wrap_state", None):
             self.pad_markdown_wraps(markdown_lines, output_inset)
             self.wrap_state = state
-        if dot_point is not None:
-            # Measure after laying out the badge, which varies with execution state.
-            x, _ = v.text_to_layout(dot_point)
-            left = int(width - x - 3 * v.em_width() - SIDE_MARGIN - CODE_PADDING)
-            if left >= 0:
-                dot = (
-                    f'<body style="margin:0;padding-left:{left}px;'
-                    f'font-size:0.9rem;color:{self.marker_color}">●</body>'
-                )
-                v.add_phantom("cellar.active", R(dot_point), dot, sublime.LAYOUT_INLINE)
-        for panel in active_panel:
-            v.add_phantom("cellar.active", panel.region, panel.content, panel.layout, panel.on_navigate)
+        # Extend the last output's canvas through unused viewport space.
+        # A separate block here would reintroduce a gap at its top edge.
+        self.viewport_height = int(v.viewport_extent()[1])
+        extra = self.viewport_height - int(v.layout_extent()[1])
+        if result and extra > 0:
+            last = result[-1]
+            fill = f'<div style="font-size:1px;padding-top:{extra}px"></div>'
+            body = last.content.rsplit("</body>", 1)[0] + fill + "</body>"
+            result[-1] = sublime.Phantom(last.region, body, last.layout, last.on_navigate)
+            self.phantoms.update(result)
         if v.settings().get("cellar_command") and getattr(self, "align_pending", False):
             self.align_pending = False
             self.align_cell()
@@ -1631,7 +1626,8 @@ def refresh_layout():
             ):
                 refresh_scheme(d)
                 d.schedule()
-            if getattr(d, "metrics", None) != d.layout_metrics():
+            if (getattr(d, "metrics", None) != d.layout_metrics()
+                    or getattr(d, "viewport_height", None) != int(v.viewport_extent()[1])):
                 d.schedule()
     if BOOKS:
         sublime.set_timeout(refresh_layout, 500)
@@ -1641,7 +1637,6 @@ def plugin_unloaded():
     for d in list(BOOKS.values()):
         if d.view.is_valid():
             d.view.erase_phantoms("cellar.wrap")
-            d.view.erase_phantoms("cellar.active")
             d.view.reset_reference_document()
             d.marker_state = None
             d.backup()
