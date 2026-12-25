@@ -5,6 +5,7 @@ import functools
 import hashlib
 import html
 import json
+import math
 import os
 import queue
 import re
@@ -269,9 +270,7 @@ def code_scheme(name, source, bg, stripe):
         line_diff_modified=stripe,
         fold_marker=source,
     )
-    # The native background extends under inline spacing and execution labels.
-    # Keep the empty area after the code header on the notebook canvas.
-    scheme["rules"].append(dict(scope="meta.cell-code.cellar", background=bg))
+    scheme["rules"].append(dict(scope="region.cellar.canvas", foreground=bg, background=bg))
     return scheme
 
 
@@ -627,9 +626,12 @@ class Notebook:
             self.schedule()
 
     def layout_metrics(self):
-        # viewport_extent includes the hidden leading inset.
+        # Automatic wrapping reserves a caret column after an inline phantom
+        # on a text row. Use that same limit for headers and outputs.
         v = self.view
-        return max(1, int(v.viewport_extent()[0]) - INLINE_MARGIN), v.line_height(), v.em_width()
+        em = v.em_width()
+        reserve = 2 * INLINE_MARGIN + math.ceil(em) + 1
+        return max(1, int(v.viewport_extent()[0]) - reserve), v.line_height(), em
 
     def preview_columns(self):
         width, _, em = self.layout_metrics()
@@ -644,8 +646,10 @@ class Notebook:
         if self.invalid:
             v.set_reference_document(self.body())
             self.marker_state = None
+            v.erase_phantoms("cellar.ends")
             v.erase_phantoms("cellar.wrap")
             v.erase_regions("cellar.right")
+            v.erase_regions("cellar.fold")
             self.wrap_state = None
             self.viewport_height = int(v.viewport_extent()[1])
             self.phantoms.update([])
@@ -656,12 +660,7 @@ class Notebook:
         style = v.style()
         theme = dict(foreground=style["foreground"], background=self.canvas)
         self.active_cell = self.current()
-        metrics = self.layout_metrics()
-        # Let the canvas reach the end of the right margin. Sublime counts
-        # both phantom insets and a caret pixel when wrapping a panel.
-        if metrics != getattr(self, "metrics", None) and metrics[2] > 0:
-            v.settings().set("wrap_width", (metrics[0] + 2 * INLINE_MARGIN + 1) / metrics[2])
-        self.metrics = metrics
+        self.metrics = self.layout_metrics()
         output_inset = SIDE_MARGIN + CELL_PADDING + INLINE_MARGIN + 1
         theme["width"] = max(1, self.metrics[0] - SIDE_MARGIN - output_inset - 12)
         columns = self.preview_columns()
@@ -692,26 +691,20 @@ class Notebook:
             self.markdown_previews = {k: self.markdown_previews[k] for k in previews}
 
         edge = blend(self.canvas, style["foreground"], 0.18)
-        # The header fills the invisible language row. Native source stays
-        # editable between an inline left stroke and a right annotation.
+        # All cell decorations share one width, including the outer margins.
         frame_width = max(1, self.metrics[0] - 2 * SIDE_MARGIN)
         height = max(1, round(v.line_height()))
         stroke = solid_image(1, height, edge)
         padding = solid_image(CELL_PADDING - INLINE_MARGIN, height, self.source_bg)
         outside = solid_image(SIDE_MARGIN, height, self.canvas)
-        margin = solid_image(SIDE_MARGIN - INLINE_MARGIN - 1, height, self.canvas)
         left_edge = f"<body>{outside}{stroke}{padding}</body>"
-        right_edge = (
-            f'<body style="background-color:{self.source_bg};margin:0;padding:0">'
-            f'{stroke}{margin}</body>'
-        )
         header = solid_image(frame_width, height, self.source_bg, edge)
         canvas_style = f"background-color:{self.canvas}"
         cap = f'<body style="{canvas_style}">{outside}{header}{outside}</body>'
         canvas_width = f'<div style="font-size:1px">{solid_image(self.metrics[0], 1, self.canvas)}</div>'
         inner_width = solid_image(max(1, frame_width - 2 * CELL_PADDING - 2), 1, self.source_bg)
-        anchors = []
-
+        source_lines = []
+        folded = []
 
         def panel_phantom(pt, content, key):
             def click(href):
@@ -745,6 +738,11 @@ class Notebook:
                     f'<div style="font-size:1px">{inner_width}</div></div>'
                 )
                 panel_phantom(head, MARKDOWN_STYLE + preview + canvas_width, k)
+                folded.append(R(head, end))
+                # The native fold indicator takes two columns on the next row.
+                remaining = max(1, self.metrics[0] - round(2 * v.em_width()))
+                spacer = solid_image(remaining, height, self.canvas)
+                result.append(sublime.Phantom(R(end), f"<body>{spacer}</body>", sublime.LAYOUT_INLINE))
             if selected and v.settings().get("gutter"):
                 # The scratch view's native change stripe covers every visual
                 # row, including soft wraps. Only the reference omits the cell.
@@ -760,7 +758,7 @@ class Notebook:
                 result.append(sublime.Phantom(R(head + 1), cap, sublime.LAYOUT_INLINE))
                 for line in v.lines(R(start, end + 1)):
                     result.append(sublime.Phantom(R(line.a), left_edge, sublime.LAYOUT_INLINE))
-                    anchors.append(R(line.b))
+                    source_lines.append(line)
                     if not code and not line.empty():
                         markdown_lines.append((line, left_edge))
             outputs = [] if k in self.folded else cell.get("outputs", [])
@@ -851,14 +849,20 @@ class Notebook:
                 del state[slot]
         self.cache = {key: self.cache[key] for key in self.visible_keys}
         self.phantoms.update(result)
-        # Keep decoration regions separate from the source spans and undo history.
         v.add_regions(
-            "cellar.right", anchors, flags=sublime.NO_UNDO | sublime.HIDE_ON_MINIMAP,
-            annotations=[right_edge] * len(anchors), annotation_color=self.source_bg,
+            "cellar.fold", folded, "region.cellar.canvas",
+            flags=sublime.NO_UNDO | sublime.DRAW_NO_OUTLINE | sublime.HIDE_ON_MINIMAP,
         )
-        state = (v.change_count(), metrics, self.canvas, tuple(v.folded_regions()))
+        self.empty_carets = self.empty_line_carets()
+        state = (
+            v.change_count(), self.metrics, self.canvas, self.source_bg, edge,
+            tuple(v.folded_regions()), self.empty_carets,
+        )
         if state != getattr(self, "wrap_state", None):
+            v.erase_phantoms("cellar.ends")
+            v.erase_regions("cellar.right")
             self.pad_markdown_wraps(markdown_lines, output_inset)
+            self.draw_right_edges(source_lines, stroke, outside)
             self.wrap_state = state
         # Extend the last output's canvas through unused viewport space.
         # A separate block here would reintroduce a gap at its top edge.
@@ -874,10 +878,45 @@ class Notebook:
             self.align_pending = False
             self.align_cell()
 
+    def empty_line_carets(self):
+        v = self.view
+        if v.is_read_only():
+            return ()
+        return tuple(r.b for r in v.sel() if v.line(r.b).empty())
+
+    def draw_right_edges(self, lines, stroke, outside):
+        # Measure after placing the left padding and any wrap decorations.
+        # Right-aligned annotations tint the scrollbar inset, so use the same
+        # inline canvas as headers and outputs wherever it fits.
+        v = self.view
+        width, height, _ = self.metrics
+        right = width - SIDE_MARGIN - 1
+        carets = set(self.empty_carets)
+        fallback = []
+        for line in lines:
+            end = line.end()
+            gap = right - round(v.text_to_layout(end)[0])
+            # Both inline edges at one point would put an empty line's
+            # insertion caret after the right border.
+            if gap < 0 or end in carets:
+                fallback.append(R(end))
+                continue
+            content = f'<body style="padding-left:{gap}px">{stroke}{outside}</body>'
+            v.add_phantom("cellar.ends", R(end), content, sublime.LAYOUT_INLINE)
+        if fallback:
+            inset = int(v.viewport_extent()[0]) - width - 2 * INLINE_MARGIN - 1
+            tail = solid_image(max(1, inset), max(1, round(height)), self.source_bg)
+            annotation = f'<body style="background-color:{self.source_bg}">{stroke}{outside}{tail}</body>'
+            v.add_regions(
+                "cellar.right", fallback, flags=sublime.NO_UNDO | sublime.HIDE_ON_MINIMAP,
+                annotations=[annotation] * len(fallback), annotation_color=self.source_bg,
+            )
+
     def pad_markdown_wraps(self, lines, padding):
         v = self.view
         v.erase_phantoms("cellar.wrap")
-        width, height, _ = self.metrics
+        height = v.line_height()
+        width = v.viewport_extent()[0] - INLINE_MARGIN
         if width <= padding * 2 or height <= 0:
             return
         for line, spacer in lines:
@@ -1461,7 +1500,7 @@ class CellarEvents(sublime_plugin.EventListener):
                         v.sel().add(R(target))
                         d.schedule()
                         return
-            if d.current() != d.active_cell:
+            if d.current() != d.active_cell or d.empty_line_carets() != getattr(d, "empty_carets", ()):
                 d.schedule()
 
     def on_post_text_command(self, v, command, args):
@@ -1625,6 +1664,7 @@ def refresh_layout():
 def plugin_unloaded():
     for d in list(BOOKS.values()):
         if d.view.is_valid():
+            d.view.erase_phantoms("cellar.ends")
             d.view.erase_phantoms("cellar.wrap")
             d.view.reset_reference_document()
             d.marker_state = None
