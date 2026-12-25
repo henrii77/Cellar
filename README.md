@@ -164,10 +164,11 @@ Open a notebook and choose **Set Up** if prompted. Save open notebooks before re
 | [cellar.py](cellar.py) | Sublime command registration and dispatch. |
 | [core](core/) | Notebook data, cell identities, persistence and runtime settings. |
 | [editor](editor/) | Notebook lifecycle, buffer projection, selection and Sublime events. |
-| [rendering](rendering/) | Shared geometry, cell plans, decorations, themes and output rendering. |
+| [rendering](rendering/) | Cell layout, themes, Markdown previews, text wrapping, tables and output rendering. |
 | [kernel](kernel/) | Session state, environment selection and worker communication. |
 | [backend/worker.py](backend/worker.py) | Kernel discovery, execution and notebook file handling. |
 | [backend/setup_env.py](backend/setup_env.py) and [requirements.txt](backend/requirements.txt) | Private environment setup and dependencies. |
+| [notebook_minimap.py](notebook_minimap.py) | Minimap visibility for notebook windows. |
 | [notebook_lsp.py](notebook_lsp.py) | Pyrefly integration. |
 | [Default.sublime-commands](Default.sublime-commands) and [Default.sublime-keymap](Default.sublime-keymap) | Command Palette entries and keyboard shortcuts. |
 

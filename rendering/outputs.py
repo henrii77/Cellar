@@ -5,8 +5,8 @@ import html
 import json
 import re
 
-from ..table_layout import page_controls
-from ..text_layout import wrap_text
+from .table_layout import page_controls
+from .text_layout import wrap_text
 
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 esc = html.escape

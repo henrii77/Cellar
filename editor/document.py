@@ -14,7 +14,7 @@ from ..core.notebook import Model, blank, text
 from ..core.runtime import BOOKS, COMMAND, RECOVERY, pref
 from ..kernel.protocol import Worker
 from ..kernel.session import Session
-from ..markdown_preview import render_markdown
+from ..rendering.markdown_preview import render_markdown
 from ..rendering.frames import FRAME_MS, IDLE_MS, Motion
 from ..rendering.layout import INLINE
 from ..rendering.renderer import Renderer

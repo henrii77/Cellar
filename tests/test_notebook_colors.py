@@ -1,6 +1,6 @@
 import unittest
 
-from notebook_colors import legacy_layers, luminance, palette
+from rendering.notebook_colors import legacy_layers, luminance, palette
 
 
 class NotebookColors(unittest.TestCase):

@@ -1,6 +1,6 @@
 import unittest
 
-from table_layout import (
+from rendering.table_layout import (
     column_page,
     markdown_table,
     page_controls,

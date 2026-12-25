@@ -6,8 +6,8 @@ import sublime
 
 from ..core.notebook import text
 from ..core.runtime import SETTING, pref
-from ..markdown_preview import STYLE, fill_equations, render_markdown
-from ..notebook_colors import blend
+from .markdown_preview import STYLE, fill_equations, render_markdown
+from .notebook_colors import blend
 from .decorations import Decorations, rect
 from .frames import BUDGET, visible_range
 from .images import execution_badge, solid_image

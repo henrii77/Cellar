@@ -7,7 +7,7 @@ import os
 import sublime
 
 from ..core.runtime import BOOKS, ROOT
-from ..notebook_colors import blend, legacy_layers, palette
+from .notebook_colors import blend, legacy_layers, palette
 
 
 def scheme_key(view):

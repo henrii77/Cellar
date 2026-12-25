@@ -22,14 +22,7 @@ def build(packages):
     # Stage outside Packages so Sublime never loads a partial installation.
     with tempfile.TemporaryDirectory(dir=packages.parent) as stage:
         target = Path(stage)
-        for name in (
-            "cellar.py",
-            "table_layout.py",
-            "text_layout.py",
-            "notebook_colors.py",
-            "markdown_preview.py",
-            ".python-version",
-        ):
+        for name in ("cellar.py", ".python-version"):
             shutil.copy2(ROOT / name, target / name)
         for name in ("core", "editor", "rendering", "kernel", "backend"):
             shutil.copytree(

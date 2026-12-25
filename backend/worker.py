@@ -21,7 +21,7 @@ from jupyter_client.kernelspec import KernelSpecManager
 
 # The isolated worker starts with -I, without the package on its search path.
 sys.path.append(str(Path(__file__).resolve().parents[1]))
-from table_layout import column_page, table_preview
+from rendering.table_layout import column_page, table_preview
 
 lock = threading.Lock()
 

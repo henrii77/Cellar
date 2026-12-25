@@ -1,7 +1,7 @@
 import unittest
 from html import unescape
 
-from text_layout import wrap_text, wrap_token
+from rendering.text_layout import wrap_text, wrap_token
 
 
 class TextLayoutTests(unittest.TestCase):
