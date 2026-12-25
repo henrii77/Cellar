@@ -33,7 +33,7 @@ def install(root, uv=None):
         "-c",
         "import jupyter_client,nbformat,ipykernel,PIL,bs4,matplotlib,pandas",
     )
-    (root / "cellar-ready-v1").touch()
+    (root / "sublbook-ready-v1").touch()
 
 
 if __name__ == "__main__":

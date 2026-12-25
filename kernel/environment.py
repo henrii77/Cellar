@@ -30,13 +30,13 @@ def ensure(callback):
         WAITING.append(callback)
         return
     if not sublime.ok_cancel_dialog(
-        "Create a private Cellar environment and download Jupyter, pandas, Matplotlib and display dependencies? Your project environments stay unchanged.",
+        "Create a private SublBook environment and download Jupyter, pandas, Matplotlib and display dependencies? Your project environments stay unchanged.",
         "Set Up",
-        "Cellar",
+        "SublBook",
     ):
         return
     WAITING.append(callback)
-    sublime.status_message("Cellar • Installing notebook tools…")
+    sublime.status_message("SublBook • Installing notebook tools…")
 
     def install():
         try:
@@ -60,7 +60,7 @@ def ensure(callback):
         WAITING.clear()
         if error:
             sublime.error_message(
-                "Cellar setup failed. Retry after checking Python or uv.\n"
+                "SublBook setup failed. Retry after checking Python or uv.\n"
                 + error
                 + "\n"
                 + str(HOME / "setup.log")

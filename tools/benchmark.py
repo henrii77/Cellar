@@ -1,4 +1,4 @@
-"""Run manually in Sublime's console with Cellar V2 loaded.
+"""Run manually in Sublime's console with SublBook V2 loaded.
 
 Use exec(open("/absolute/path/to/tools/benchmark.py").read()). This synchronous
 test temporarily blocks the editor. It times direct redraw calls, excluding
@@ -58,6 +58,6 @@ def benchmark(version):
         view.close()
 
 
-for package in ("Cellar", "ZCellarV2"):
+for package in ("SublBook", "ZSublBookV2"):
     if package + ".editor.document" in sys.modules:
         benchmark(package)

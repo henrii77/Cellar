@@ -35,7 +35,7 @@ def blank(kind="code"):
 class Model:
     def __init__(self, book):
         if book.get("nbformat") != 4 or not isinstance(book.get("cells"), list):
-            raise ValueError("Cellar opens Jupyter notebook format 4.")
+            raise ValueError("SublBook opens Jupyter notebook format 4.")
         self.book = book
         self.cells = {}
         self.parts = []

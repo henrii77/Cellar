@@ -170,7 +170,7 @@ class Renderer:
             if part[0] in changed or part[0] in self.pending:
                 self.pending[part[0]] = part
         self.drain()
-        if v.settings().get("cellar_command") and getattr(d, "align_pending", False):
+        if v.settings().get("subl_book_command") and getattr(d, "align_pending", False):
             d.align_pending = False
             d.align_cell()
 

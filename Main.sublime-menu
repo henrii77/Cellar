@@ -7,13 +7,13 @@
                 "caption": "Package Settings",
                 "children": [
                     {
-                        "caption": "Cellar",
+                        "caption": "SublBook",
                         "children": [
                             {
                                 "caption": "Settings",
                                 "command": "edit_settings",
                                 "args": {
-                                    "base_file": "${packages}/Cellar/Cellar.sublime-settings",
+                                    "base_file": "${packages}/SublBook/SublBook.sublime-settings",
                                     "default": "{\n\t$0\n}\n"
                                 }
                             },
@@ -21,7 +21,7 @@
                                 "caption": "Key Bindings",
                                 "command": "edit_settings",
                                 "args": {
-                                    "base_file": "${packages}/Cellar/Default.sublime-keymap",
+                                    "base_file": "${packages}/SublBook/Default.sublime-keymap",
                                     "user_file": "${packages}/User/Default ($platform).sublime-keymap",
                                     "default": "[\n\t$0\n]\n"
                                 }

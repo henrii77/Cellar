@@ -59,11 +59,11 @@ class Notebook:
 
     def set_notebook_path(self):
         settings = self.view.settings()
-        settings.set("cellar_path", self.path or "")
+        settings.set("subl_book_path", self.path or "")
         # A virtual .py URI lets Pyrefly resolve local imports without a disk copy.
         name = Path(self.path).stem if self.path else "untitled"
-        virtual = Path(self.folder()) / f"{name}_cellar_{self.view.id()}.py"
-        settings.set("lsp_uri", virtual.as_uri().replace("file:", "cellar:", 1))
+        virtual = Path(self.folder()) / f"{name}_subl_book_{self.view.id()}.py"
+        settings.set("lsp_uri", virtual.as_uri().replace("file:", "sublbook:", 1))
 
     def init(self):
         v = self.view
@@ -72,13 +72,13 @@ class Notebook:
         BOOKS[v.id()] = self
         self.notebook_gutter()
         v.set_scratch(True)
-        v.settings().set("cellar", True)
+        v.settings().set("subl_book", True)
         v.settings().set(COMMAND, True)
         v.settings().set("translate_tabs_to_spaces", True)
         v.settings().set("tab_size", 4)
         v.settings().set("word_wrap", True)
         v.settings().set("wrap_width", 0)
-        v.assign_syntax("Packages/Cellar/Cellar.sublime-syntax")
+        v.assign_syntax("Packages/SublBook/SublBook.sublime-syntax")
         refresh_scheme(self)
         v.settings().set("highlight_line", False)
         v.settings().set("draw_indent_guides", False)
@@ -150,7 +150,7 @@ class Notebook:
         label = os.path.basename(self.path) if self.path else "Untitled.ipynb"
         self.view.set_name(("● " if self.saved != self.revision else "") + label)
         self.view.set_status(
-            "cellar",
+            "subl_book",
             self.invalid
             or (
                 (self.session.choice or {}).get("label", "Select Python")
@@ -186,11 +186,11 @@ class Notebook:
             markup = render_markdown(source, self.renderer.measure().columns)
         except ImportError:
             sublime.status_message(
-                "Cellar • Install mdpopups with Package Control to preview Markdown"
+                "SublBook • Install mdpopups with Package Control to preview Markdown"
             )
             return
         except Exception as exc:
-            sublime.status_message("Cellar • Markdown preview unavailable: " + str(exc))
+            sublime.status_message("SublBook • Markdown preview unavailable: " + str(exc))
             return
         if markup.strip():
             self.markdown_previews[key] = source
@@ -294,14 +294,14 @@ class Notebook:
         if (
             action in ("next", "previous")
             and pref("keyboard") == "jupyter"
-            and not self.view.settings().get("cellar_command")
+            and not self.view.settings().get("subl_book_command")
         ):
             self.view.run_command(COMMAND + "_mode", dict(nav=True))
         if action in ("next", "previous"):
             self.focus(keys[max(0, min(i + (1 if action == "next" else -1), len(keys) - 1))])
         elif action in ("run", "advance", "run_add", "all"):
             if self.session.busy and (action == "all" or cell["cell_type"] == "code"):
-                sublime.status_message("Cellar is busy. Wait or interrupt the current run.")
+                sublime.status_message("SublBook is busy. Wait or interrupt the current run.")
                 return
             todo = [
                 dict(cell=c, source=text(self.model.cells[c]["source"]))
@@ -389,13 +389,13 @@ class Notebook:
             self.saving = False
             self.backup()
             self.status()
-            sublime.status_message("Cellar • Saved " + self.path)
+            sublime.status_message("SublBook • Saved " + self.path)
             if self.closing and self.revision == self.saved:
                 self.view.close()
             self.closing = False
         elif ev == "copy":
             sublime.set_clipboard(t.get("text", ""))
-            sublime.status_message("Cellar • Copied available data")
+            sublime.status_message("SublBook • Copied available data")
         elif ev == "render":
             self.renderer.outputs.complete(t)
             self.schedule()
@@ -413,7 +413,7 @@ class Notebook:
             if ev == "lost":
                 self.session.state = "Disconnected"
                 self.session.busy = 0
-            sublime.error_message("Cellar\n" + t["message"])
+            sublime.error_message("SublBook\n" + t["message"])
         elif ev == "finished":
             self.session.busy = max(0, self.session.busy - 1)
             self.finish_execution()
@@ -481,7 +481,7 @@ def open_book(window, path=None, original=None, backup=None):
                 # The last valid snapshot is in book. Keep any unassignable
                 # edits available separately, including pre-region drafts.
                 raw = window.new_file()
-                raw.set_name("Cellar recovery — unassigned edits")
+                raw.set_name("SublBook recovery — unassigned edits")
                 raw.run_command("append", {"characters": data["body"]})
             doc.changed()
         if original and original.is_valid() and not original.is_dirty():

@@ -12,11 +12,11 @@
         "pyrefly",
         "lsp"
     ],
-    "selector": "text.cellar",
-    "priority_selector": "text.cellar source.python",
-    "auto_complete_selector": "text.cellar source.python - comment - string",
+    "selector": "text.subl_book",
+    "priority_selector": "text.subl_book source.python",
+    "auto_complete_selector": "text.subl_book source.python - comment - string",
     "schemes": [
-        "cellar"
+        "sublbook"
     ],
     "disabled_capabilities": {
         "documentFormattingProvider": true,

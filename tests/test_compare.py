@@ -12,19 +12,19 @@ class Comparison(unittest.TestCase):
     def test_isolated_commands_and_settings(self):
         with tempfile.TemporaryDirectory() as temp:
             packages = Path(temp) / "Packages"
-            original = packages / "Cellar"
+            original = packages / "SublBook"
             original.mkdir(parents=True)
-            (original / "Cellar.sublime-syntax").touch()
-            sentinel = original / "cellar.py"
+            (original / "SublBook.sublime-syntax").touch()
+            sentinel = original / "sublbook.py"
             sentinel.write_text("original")
             build(packages)
-            dest = packages / "ZCellarV2"
+            dest = packages / "ZSublBookV2"
             commands = json.loads((dest / "Default.sublime-commands").read_text())
-            self.assertIn("cellar_next_rebuild", {c["command"] for c in commands})
+            self.assertIn("subl_book_next_rebuild", {c["command"] for c in commands})
             for command in commands:
-                prefix = "Preferences: Cellar V2 " if command["command"] == "edit_settings" else "Cellar V2:"
+                prefix = "Preferences: SublBook V2 " if command["command"] == "edit_settings" else "SublBook V2:"
                 self.assertTrue(command["caption"].startswith(prefix))
-            self.assertTrue((dest / "CellarV2.sublime-settings").exists())
+            self.assertTrue((dest / "SublBookV2.sublime-settings").exists())
             self.assertFalse((dest / "notebook_lsp.py").exists())
             with self.assertRaises(SystemExit):
                 build(packages)

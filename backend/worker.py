@@ -42,7 +42,7 @@ def save(path, book, expected):
         raise ValueError("Only nbformat 4 notebooks can be saved.")
     nbformat.validate(nbformat.from_dict(book))
     payload = (json.dumps(book, ensure_ascii=False, indent=1, allow_nan=False) + "\n").encode()
-    fd, name = tempfile.mkstemp(dir=path.parent, prefix=".cellar-", suffix=".tmp")
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=".sublbook-", suffix=".tmp")
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(payload)
@@ -81,7 +81,7 @@ def discover(folder):
     for parent in (current, *current.parents):
         for sub in (".venv", "venv", "env"):
             env(parent / sub)
-    add("Cellar • bundled Python", sys.executable)
+    add("SublBook • bundled Python", sys.executable)
     for key in ("CONDA_PREFIX", "VIRTUAL_ENV"):
         if os.getenv(key):
             env(os.environ[key])
@@ -378,12 +378,12 @@ class Session:
         )
         if result.returncode:
             raise RuntimeError(
-                "Install ipykernel in " + exe + " or select Cellar’s bundled Python."
+                "Install ipykernel in " + exe + " or select SublBook’s bundled Python."
             )
         km = self.manager = KernelManager(kernel_name=choice.get("name") or "python3")
         if os.name != "nt":
             km.transport = "ipc"
-            km.ip = os.path.join(tempfile.gettempdir(), "cellar-" + os.urandom(6).hex())
+            km.ip = os.path.join(tempfile.gettempdir(), "sublbook-" + os.urandom(6).hex())
         if not choice.get("name"):
             km.kernel_spec.argv = [exe, "-m", "ipykernel_launcher", "-f", "{connection_file}"]
         env = os.environ.copy()

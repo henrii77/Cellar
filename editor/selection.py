@@ -18,7 +18,7 @@ def focus(doc, k, scroll=True):
     if hasattr(doc, "active_cell") and doc.active_cell != k:
         doc.schedule()
     doc.view.show(pos, keep_to_left=True)
-    if doc.view.settings().get("cellar_command"):
+    if doc.view.settings().get("subl_book_command"):
         doc.align_pending = True
         doc.align_cell()
 

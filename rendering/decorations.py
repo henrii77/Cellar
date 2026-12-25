@@ -15,7 +15,7 @@ def rect(width, height, color):
 class Decorations:
     def __init__(self, view, key):
         self.view = view
-        self.name = "cellar.paint." + key
+        self.name = "subl_book.paint." + key
         self.panels = sublime.PhantomSet(view, self.name)
         self.wrap = self.name + ".wrap"
         self.ends = self.name + ".ends"
@@ -46,7 +46,7 @@ class Decorations:
             self.view.add_regions(
                 self.name + ".fold",
                 [fold],
-                "region.cellar.canvas",
+                "region.subl_book.canvas",
                 flags=sublime.NO_UNDO | sublime.DRAW_NO_OUTLINE | sublime.HIDE_ON_MINIMAP,
             )
             return

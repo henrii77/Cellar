@@ -64,7 +64,7 @@ def sync(doc):
         spans = (
             (r.begin(), r.end(), key)
             for key in doc.model.cells
-            for r in doc.view.get_regions("cellar.cell." + key)
+            for r in doc.view.get_regions("subl_book.cell." + key)
         )
         doc.model.read(body, spans)
         doc.invalid = ""
@@ -89,11 +89,11 @@ def apply_edit(doc, edit, body, start, stop):
         settings.set("translate_tabs_to_spaces", translate)
     active = set(doc.model.keys())
     for key in doc.model.cells.keys() - active:
-        v.erase_regions("cellar.cell." + key)
+        v.erase_regions("subl_book.cell." + key)
     python = []
     for key, head, _, end in doc.model.parts:
         span = R(head, end + 1)
-        v.add_regions("cellar.cell." + key, [span], flags=sublime.HIDDEN)
+        v.add_regions("subl_book.cell." + key, [span], flags=sublime.HIDDEN)
         if doc.model.cells[key]["cell_type"] == "code":
             python.append(span)
-    v.add_regions("cellar.python", python, flags=sublime.HIDDEN)
+    v.add_regions("subl_book.python", python, flags=sublime.HIDDEN)

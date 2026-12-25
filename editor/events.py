@@ -10,7 +10,7 @@ from .document import open_book
 R = sublime.Region
 
 
-class CellarEvents(sublime_plugin.EventListener):
+class SublBookEvents(sublime_plugin.EventListener):
     def on_load(self, v):
         self.auto(v)
 
@@ -49,9 +49,9 @@ class CellarEvents(sublime_plugin.EventListener):
                 or v.sheet().is_transient()
             ):
                 return
-            if v.settings().get("cellar_opened") or v.settings().get("is_widget"):
+            if v.settings().get("subl_book_opened") or v.settings().get("is_widget"):
                 return
-            v.settings().set("cellar_opened", True)
+            v.settings().set("subl_book_opened", True)
             ensure(lambda: open_book(v.window(), path, v))
 
         sublime.set_timeout(load, 125)
@@ -68,7 +68,7 @@ class CellarEvents(sublime_plugin.EventListener):
         return {
             "vintage": vintage and bool(v.settings().get("command_mode")),
             "jupyter": not vintage,
-            "nav": not vintage and bool(v.settings().get("cellar_command")),
+            "nav": not vintage and bool(v.settings().get("subl_book_command")),
         }[key]
 
     def on_selection_modified(self, v):
@@ -154,7 +154,7 @@ class CellarEvents(sublime_plugin.EventListener):
                     ]
                     sublime.set_clipboard("\n\n".join(chunks))
                 else:
-                    sublime.status_message("Cellar • Edit within a cell or use cell controls.")
+                    sublime.status_message("SublBook • Edit within a cell or use cell controls.")
                 return (COMMAND, {"action": "noop"})
         if doc and command in ("left_delete", "right_delete") and not doc.invalid:
             for selection in v.sel():
@@ -192,7 +192,7 @@ class CellarEvents(sublime_plugin.EventListener):
             return (COMMAND + "_noop", {})
         if command in ("close", "close_file") and doc.revision != doc.saved:
             decision = sublime.yes_no_cancel_dialog(
-                "Save changes to this notebook?", "Save", "Discard", "Cellar"
+                "Save changes to this notebook?", "Save", "Discard", "SublBook"
             )
             if decision == sublime.DIALOG_NO:
                 doc.saved = doc.revision

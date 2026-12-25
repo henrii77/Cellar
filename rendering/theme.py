@@ -54,11 +54,11 @@ def refresh_scheme(doc):
 
                 sublime.set_timeout(ready, 350)
     except Exception as e:
-        print("Cellar theme:", e)
+        print("SublBook theme:", e)
 
 
 def code_scheme(name, source, bg, stripe):
-    scheme = dict(name="Cellar Notebook", variables={}, globals={}, rules=[])
+    scheme = dict(name="SublBook Notebook", variables={}, globals={}, rules=[])
     if name.endswith(".tmTheme"):
         path = name if "/" in name else sublime.find_resources(name)[-1]
         layers = legacy_layers(sublime.load_binary_resource(path))
@@ -90,7 +90,7 @@ def code_scheme(name, source, bg, stripe):
         line_diff_modified=stripe,
         fold_marker=source,
     )
-    scheme["rules"].append(dict(scope="region.cellar.canvas", foreground=bg, background=bg))
+    scheme["rules"].append(dict(scope="region.subl_book.canvas", foreground=bg, background=bg))
     return scheme
 
 
@@ -100,8 +100,8 @@ def write_schemes(scheme, base):
     identity = f"{ROOT.name}:v2:{base}"
     suffix = hashlib.sha256(identity.encode()).hexdigest()[:12]
     paths = []
-    for name in ("CellarLocal", "CellarNavigation"):
-        if name == "CellarNavigation":
+    for name in ("SublBookLocal", "SublBookNavigation"):
+        if name == "SublBookNavigation":
             scheme["globals"].update(
                 line_highlight=scheme["globals"]["gutter"],
                 caret="#00000000",
@@ -121,6 +121,6 @@ def apply_scheme(view):
         return
     doc = BOOKS.get(view.id())
     if doc and doc.scheme_files:
-        path = doc.scheme_files[bool(view.settings().get("cellar_command"))]
+        path = doc.scheme_files[bool(view.settings().get("subl_book_command"))]
         if sublime.find_resources(os.path.basename(path)):
             view.settings().set("color_scheme", path)

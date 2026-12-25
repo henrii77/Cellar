@@ -1,4 +1,4 @@
-"""Optional Sublime LSP integration for Cellar's Python cells."""
+"""Optional Sublime LSP integration for SublBook's Python cells."""
 
 import sublime
 from .core.notebook import python_source
@@ -13,10 +13,10 @@ except ImportError:
 def projection(uri):
     for window in sublime.windows():
         for view in window.views():
-            if view.settings().get("cellar") and view.settings().get("lsp_uri") == uri:
+            if view.settings().get("subl_book") and view.settings().get("lsp_uri") == uri:
                 body = view.substr(sublime.Region(0, view.size()))
                 spans = [
-                    (r.begin(), r.end()) for r in view.get_regions("cellar.python")
+                    (r.begin(), r.end()) for r in view.get_regions("subl_book.python")
                 ]
                 return python_source(body, spans)
     return ""
@@ -24,7 +24,7 @@ def projection(uri):
 
 if LspPlugin:
 
-    class CellarPython(LspPlugin):
+    class SublBookPython(LspPlugin):
         def __init__(self, session):
             super().__init__(session)
             self.notebooks = {}
@@ -78,12 +78,12 @@ if LspPlugin:
             if method == "textDocument/didOpen":
                 doc = notification["params"]["textDocument"]
                 uri = doc["uri"]
-                self.notebooks[uri.replace("cellar:", "file:", 1)] = uri
+                self.notebooks[uri.replace("sublbook:", "file:", 1)] = uri
                 doc["languageId"] = "python"
                 doc["text"] = projection(uri)
             elif method == "textDocument/didClose":
                 uri = notification["params"]["textDocument"]["uri"]
-                self.notebooks.pop(uri.replace("cellar:", "file:", 1), None)
+                self.notebooks.pop(uri.replace("sublbook:", "file:", 1), None)
             elif method == "textDocument/didChange":
                 params = notification["params"]
                 uri = params["textDocument"]["uri"]
@@ -94,9 +94,9 @@ if LspPlugin:
 
 def plugin_loaded():
     if LspPlugin:
-        CellarPython.register()
+        SublBookPython.register()
 
 
 def plugin_unloaded():
     if LspPlugin:
-        CellarPython.unregister()
+        SublBookPython.unregister()

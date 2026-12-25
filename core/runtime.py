@@ -6,17 +6,17 @@ from pathlib import Path
 import sublime
 
 ROOT = Path(__file__).resolve().parents[1]
-HOME = ROOT.parent.parent / "Cellar"
+HOME = ROOT.parent.parent / "SublBook"
 ENV = HOME / "environment"
 PY = ENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-READY = ENV / "cellar-ready-v1"
+READY = ENV / "sublbook-ready-v1"
 BOOKS = {}
 WAITING = []
 
-COMPARISON = ROOT.name == "ZCellarV2"
-SETTING = "CellarV2.sublime-settings" if COMPARISON else "Cellar.sublime-settings"
+COMPARISON = ROOT.name == "ZSublBookV2"
+SETTING = "SublBookV2.sublime-settings" if COMPARISON else "SublBook.sublime-settings"
 RECOVERY = HOME / ("recovery-v2" if COMPARISON else "recovery")
-COMMAND = "cellar_next" if COMPARISON else "cellar"
+COMMAND = "subl_book_next" if COMPARISON else "subl_book"
 
 
 def pref(name, default=None):

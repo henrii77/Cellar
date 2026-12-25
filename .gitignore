@@ -5,8 +5,8 @@ __pycache__/
 .ruff_cache/
 .pytest_cache/
 .ipynb_checkpoints/
-CellarLocal.sublime-color-scheme
-CellarNavigation.sublime-color-scheme
+SublBookLocal.sublime-color-scheme
+SublBookNavigation.sublime-color-scheme
 *.log
 .env
-Cellar*-*.hidden-color-scheme
+SublBook*-*.hidden-color-scheme

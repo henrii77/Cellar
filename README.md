@@ -1,32 +1,32 @@
-# Cellar for Sublime Text
+# SublBook for Sublime Text
 
-Edit and run Jupyter notebooks in Sublime Text. Cellar supports local Python kernels, inline plots, DataFrame tables, syntax-highlighted Markdown and optional Pyrefly language support.
+Edit and run Jupyter notebooks in Sublime Text. SublBook supports local Python kernels, inline plots, DataFrame tables, syntax-highlighted Markdown and optional Pyrefly language support.
 
-![Bike Share notebook in Cellar with a Markdown table and equation, Python cells, a pandas DataFrame and a Matplotlib chart comparing weekday and weekend rides](docs/images/bike-share.png)
+![Bike Share notebook in SublBook with a Markdown table and equation, Python cells, a pandas DataFrame and a Matplotlib chart comparing weekday and weekend rides](docs/images/bike-share.png)
 
 Explore [Bike Share.ipynb](examples/Bike%20Share.ipynb) for a worked example with pandas, Matplotlib, Markdown tables and an equation.
 
 ## Installation
 
-Cellar has been tested on macOS with Sublime Text 4 build 4215 and its Python 3.14 plugin host. Install Python 3 on your PATH and either `uv` or Python 3.10+ with `pip` and `venv`.
+SublBook has been tested on macOS with Sublime Text 4 build 4215 and its Python 3.14 plugin host. Install Python 3 on your PATH and either `uv` or Python 3.10+ with `pip` and `venv`.
 
 **Install with Package Control**
 
 1. Open the Command Palette (`⌘⇧P` on macOS) and choose **Package Control: Install Package**. If Package Control is missing, choose **Tools → Install Package Control** first.
-2. Search for **Cellar** and select it. If it isn't listed yet, run **Package Control: Add Repository**, enter `https://github.com/henrii77/Cellar`, then repeat **Install Package**.
-3. Open an `.ipynb` file or choose **Cellar: New Notebook**. To try the included example, open **Preferences → Browse Packages** and select [Cellar Demo.ipynb](examples/Cellar%20Demo.ipynb) in `Cellar/examples`.
-4. Choose **Set Up** when prompted. Cellar downloads Jupyter, pandas, Matplotlib and its other dependencies into a private environment. Your project environments stay unchanged.
+2. Search for **SublBook** and select it. If it isn't listed yet, run **Package Control: Add Repository**, enter `https://github.com/henrii77/SublBook`, then repeat **Install Package**.
+3. Open an `.ipynb` file or choose **SublBook: New Notebook**. To try the included example, open **Preferences → Browse Packages** and select [SublBook Demo.ipynb](examples/SublBook%20Demo.ipynb) in `SublBook/examples`.
+4. Choose **Set Up** when prompted. SublBook downloads Jupyter, pandas, Matplotlib and its other dependencies into a private environment. Your project environments stay unchanged.
 
 Saved outputs appear when you open a notebook. To run the code yourself, [choose a kernel](#kernel).
 
 ## Commands
 
-Open **Tools → Command Palette** (`⌘⇧P` on macOS) and type `Cellar`. Notebook commands start with `Cellar:` and preferences start with `Preferences: Cellar`. Open a notebook to see the cell and kernel commands.
+Open **Tools → Command Palette** (`⌘⇧P` on macOS) and type `SublBook`. Notebook commands start with `SublBook:` and preferences start with `Preferences: SublBook`. Open a notebook to see the cell and kernel commands.
 
 | Command | What it does |
 | --- | --- |
-| Preferences: Cellar Settings | Edit Cellar preferences alongside the defaults. |
-| Preferences: Cellar Key Bindings | View Cellar shortcuts alongside your own key bindings. |
+| Preferences: SublBook Settings | Edit SublBook preferences alongside the defaults. |
+| Preferences: SublBook Key Bindings | View SublBook shortcuts alongside your own key bindings. |
 | New Notebook | Create a blank notebook. |
 | Rebuild View | Redraw the notebook while keeping the kernel running. |
 | Open Notebook… | Choose an existing notebook. |
@@ -51,13 +51,13 @@ Open **Tools → Command Palette** (`⌘⇧P` on macOS) and type `Cellar`. Noteb
 | Interrupt Kernel | Ask the kernel to stop the current execution. |
 | Restart Kernel | Start a fresh session with no live variables. |
 | Shut Down Kernel | Stop the notebook’s kernel. |
-| Restart Helper | Restart Cellar’s background process if it stops responding. |
+| Restart Helper | Restart SublBook’s background process if it stops responding. |
 | Use Jupyter Keys | Switch to the default notebook shortcuts. |
 | Use Vintage Keys | Switch to shortcuts for Vintage command mode. |
 
 ## Keybinds
 
-Cellar opens in **navigation mode** with the default Jupyter keys. A vertical stripe on the left marks the selected cell. Press `Enter` to edit its text and `Esc` to return to navigation.
+SublBook opens in **navigation mode** with the default Jupyter keys. A vertical stripe on the left marks the selected cell. Press `Enter` to edit its text and `Esc` to return to navigation.
 
 The tables use macOS key names. `Option` is `Alt`. Press keys joined by `+` together and keys separated by spaces in sequence.
 
@@ -86,7 +86,7 @@ The tables use macOS key names. `Option` is `Alt`. Press keys joined by `+` toge
 <details>
 <summary>Vintage shortcuts</summary>
 
-Choose **Cellar: Use Vintage Keys** and enter Vintage command mode. To switch back, choose **Cellar: Use Jupyter Keys**.
+Choose **SublBook: Use Vintage Keys** and enter Vintage command mode. To switch back, choose **SublBook: Use Jupyter Keys**.
 
 | Action | Shortcut |
 | --- | --- |
@@ -106,21 +106,21 @@ Choose **Cellar: Use Vintage Keys** and enter Vintage command mode. To switch ba
 
 ## Language support
 
-Cellar currently runs **Python only**. In Jupyter mode, press `Ctrl+Enter` on a Markdown cell to preview it or `Enter` to edit the source. Markdown previews use `mdpopups` from Package Control. Cellar renders math with Matplotlib without starting a kernel.
+SublBook currently runs **Python only**. In Jupyter mode, press `Ctrl+Enter` on a Markdown cell to preview it or `Enter` to edit the source. Markdown previews use `mdpopups` from Package Control. SublBook renders math with Matplotlib without starting a kernel.
 
 Markdown previews wrap long web addresses while preserving the link destination. Pipe tables with a header and separator row use the same grid as DataFrame outputs. Use the arrows above a table to page through columns or move between groups of 25 rows. Editing the cell reveals the original Markdown.
 
-For Python hover information, definitions and references, install Sublime’s **LSP** package and make `pyrefly lsp` available on your PATH. You can also set `command` in `Packages/User/Cellar.sublime-settings` to point to your Pyrefly executable. Pyrefly analyzes code cells in notebook order. When the language server starts, Cellar passes the selected Python interpreter or falls back to its bundled Python if installed. An explicit `settings.python.pythonPath` in Cellar’s LSP configuration takes precedence. If you switch kernels, restart the Cellar language server to pick up the change.
+For Python hover information, definitions and references, install Sublime’s **LSP** package and make `pyrefly lsp` available on your PATH. You can also set `command` in `Packages/User/SublBook.sublime-settings` to point to your Pyrefly executable. Pyrefly analyzes code cells in notebook order. When the language server starts, SublBook passes the selected Python interpreter or falls back to its bundled Python if installed. An explicit `settings.python.pythonPath` in SublBook’s LSP configuration takes precedence. If you switch kernels, restart the SublBook language server to pick up the change.
 
 ## Kernel
 
 Each notebook has its own local Python session. Only run notebooks and interpreters you trust. Code runs with your usual file and network permissions.
 
-**Use Cellar’s bundled Python**
+**Use SublBook’s bundled Python**
 
-1. Open a notebook and choose **Cellar: Select Python Kernel** from the Command Palette.
-2. Select **Cellar • bundled Python**. It includes pandas and Matplotlib.
-3. Press `Ctrl+Enter` to run a cell or choose **Cellar: Run All** to run the demo. The kernel starts on the first run.
+1. Open a notebook and choose **SublBook: Select Python Kernel** from the Command Palette.
+2. Select **SublBook • bundled Python**. It includes pandas and Matplotlib.
+3. Press `Ctrl+Enter` to run a cell or choose **SublBook: Run All** to run the demo. The kernel starts on the first run.
 
 **Use your project’s Python**
 
@@ -130,38 +130,38 @@ Activate your project’s virtual environment and install `ipykernel` in it.
 python -m pip install ipykernel
 ```
 
-Choose **Cellar: Select Python Kernel** and pick the project interpreter. If it isn’t listed, browse to its executable, such as `.venv/bin/python` on macOS. Install any packages your notebook imports in that same environment.
+Choose **SublBook: Select Python Kernel** and pick the project interpreter. If it isn’t listed, browse to its executable, such as `.venv/bin/python` on macOS. Install any packages your notebook imports in that same environment.
 
 Cells share variables until you restart, switch or shut down the kernel. Closing the notebook also stops the session. Saved outputs and execution counts can remain visible after a restart, so rerun earlier cells to recreate their variables.
 
 ## Comparing V2 with the current plugin
 
-With an unpacked Cellar installation, run this once from the V2 checkout on macOS.
+With an unpacked SublBook installation, run this once from the V2 checkout on macOS.
 
 ```sh
 python3 tools/compare.py "$HOME/Library/Application Support/Sublime Text/Packages"
 ```
 
-Use **Cellar V2: Open Notebook…** for V2. Normal file opening still uses the original plugin. Open separate copies of a notebook to compare edits safely. The comparison package shares the original syntax, language server integration and Python environment. It has its own commands, settings and recovery directory. To uninstall it, save and close V2 notebooks and move `ZCellarV2` out of Packages.
+Use **SublBook V2: Open Notebook…** for V2. Normal file opening still uses the original plugin. Open separate copies of a notebook to compare edits safely. The comparison package shares the original syntax, language server integration and Python environment. It has its own commands, settings and recovery directory. To uninstall it, save and close V2 notebooks and move `ZSublBookV2` out of Packages.
 
-Use **Preferences: Cellar Settings** to adjust the layout. The defaults leave 24 px above the first cell (`notebook_top_padding`), 24 px on each side (`cell_margin`) and 16 px inside cells (`cell_padding`). Set `active_cell_indicator` to `"none"` to hide the stripe. Use `cell_border` and `markdown_preview` to toggle borders and rendered Markdown independently.
+Use **Preferences: SublBook Settings** to adjust the layout. The defaults leave 24 px above the first cell (`notebook_top_padding`), 24 px on each side (`cell_margin`) and 16 px inside cells (`cell_padding`). Set `active_cell_indicator` to `"none"` to hide the stripe. Use `cell_border` and `markdown_preview` to toggle borders and rendered Markdown independently.
 
-**Cellar V2: Rebuild View** recreates decorations while keeping the kernel running. Closing the notebook or reloading the plugin ends the session.
+**SublBook V2: Rebuild View** recreates decorations while keeping the kernel running. Closing the notebook or reloading the plugin ends the session.
 
 ## Development
 
-For development, use a Git checkout in place of the Package Control installation. If you installed Cellar through Package Control, remove it with **Package Control: Remove Package** first. Open **Preferences → Browse Packages** and clone the repository there as `Cellar`. On macOS, run the following in Terminal.
+For development, use a Git checkout in place of the Package Control installation. If you installed SublBook through Package Control, remove it with **Package Control: Remove Package** first. Open **Preferences → Browse Packages** and clone the repository there as `SublBook`. On macOS, run the following in Terminal.
 
 ```sh
 cd "$HOME/Library/Application Support/Sublime Text/Packages"
-git clone https://github.com/henrii77/Cellar.git Cellar
+git clone https://github.com/henrii77/SublBook.git SublBook
 ```
 
 Open a notebook and choose **Set Up** if prompted. Save open notebooks before reloading the plugin. To check a UI change, restart Sublime Text, reopen the demo and try running, editing and saving a copy.
 
 | Files | Responsibility |
 | --- | --- |
-| [cellar.py](cellar.py) | Sublime command registration and dispatch. |
+| [sublbook.py](sublbook.py) | Sublime command registration and dispatch. |
 | [core](core/) | Notebook data, cell identities, persistence and runtime settings. |
 | [editor](editor/) | Notebook lifecycle, buffer projection, selection and Sublime events. |
 | [rendering](rendering/) | Cell layout, themes, Markdown previews, text wrapping, tables and output rendering. |
@@ -176,14 +176,14 @@ Open a notebook and choose **Set Up** if prompted. Save open notebooks before re
 
 V2 checks the viewport every 64 ms at rest and targets 16 ms between checks during a resize. Sublime controls actual scheduling. During a drag the renderer prioritizes visible cells and two neighbors on each side. Short rows use temporary right-edge annotations. Existing rich outputs retain their previous dimensions until the viewport has been stable for 140 ms. The renderer then restores precise edges and refreshes offscreen cells in small batches with a 6 ms target. A single expensive cell can exceed this budget.
 
-V2 still compares plans for every cell and retains mounted decorations to preserve scroll geometry. Each pending cell has one entry, replaced when a newer layout arrives. Selection changes reuse cached line breaks and output HTML. The worker handles table parsing and pagination. When a batch changes heights above the viewport, Cellar compensates for movement of the first visible buffer position.
+V2 still compares plans for every cell and retains mounted decorations to preserve scroll geometry. Each pending cell has one entry, replaced when a newer layout arrives. Selection changes reuse cached line breaks and output HTML. The worker handles table parsing and pagination. When a batch changes heights above the viewport, SublBook compensates for movement of the first visible buffer position.
 
 With V2 installed, [tools/benchmark.py](tools/benchmark.py) times nine simulated width changes in a 200-cell scratch notebook and checks that all V2 cells reach the final width. The benchmark temporarily blocks Sublime. It measures redraw calls and excludes deferred work, event scheduling and screen presentation.
 
-After **Set Up** finishes, run the unit and integration tests from the repository root. On macOS, use the Python interpreter Cellar installed alongside the Packages directory.
+After **Set Up** finishes, run the unit and integration tests from the repository root. On macOS, use the Python interpreter SublBook installed alongside the Packages directory.
 
 ```sh
-PYTHON="$HOME/Library/Application Support/Sublime Text/Cellar/environment/bin/python"
+PYTHON="$HOME/Library/Application Support/Sublime Text/SublBook/environment/bin/python"
 "$PYTHON" -m unittest discover -s tests
 "$PYTHON" tests/integration.py
 ```

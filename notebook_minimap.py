@@ -10,7 +10,7 @@ def sync(window):
     if not window or not window.is_valid():
         return
     view = window.active_view()
-    if view and view.settings().get("cellar"):
+    if view and view.settings().get("subl_book"):
         _previous.setdefault(window.id(), window.is_minimap_visible())
         if window.is_minimap_visible():
             window.set_minimap_visible(False)
@@ -29,7 +29,7 @@ def plugin_unloaded():
             window.set_minimap_visible(_previous.pop(window.id()))
 
 
-class CellarMinimapEvents(sublime_plugin.EventListener):
+class SublBookMinimapEvents(sublime_plugin.EventListener):
     def on_activated(self, view):
         # New scratch views receive the notebook flag after activation.
         sublime.set_timeout(lambda: sync(view.window()) if view.is_valid() else None)
