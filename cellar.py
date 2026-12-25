@@ -275,8 +275,10 @@ def code_scheme(name, source, bg, stripe):
 
 
 def write_schemes(scheme, base):
-    # Different windows can have different project color schemes.
-    suffix = hashlib.sha256(base.encode()).hexdigest()[:12]
+    # Sublime merges same-named schemes across packages, even when the view
+    # selects a full resource path. Isolate each build and project theme.
+    identity = f"{ROOT.name}:regions:{base}"
+    suffix = hashlib.sha256(identity.encode()).hexdigest()[:12]
     paths = []
     for name in ("CellarLocal", "CellarNavigation"):
         if name == "CellarNavigation":
