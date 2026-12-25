@@ -9,6 +9,7 @@
     {"keys": ["K"], "command": "lsp_hover", "context": [{"key": "cellar_nav"}, {"key": "selector", "operand": "source.python"}]},
     {"keys": ["shift+enter"], "command": "cellar", "args": {"action": "advance"}, "context": [{"key": "setting.cellar"}, {"key": "setting.is_widget", "operand": false}]},
     {"keys": ["ctrl+enter"], "command": "cellar", "args": {"action": "run"}, "context": [{"key": "setting.cellar"}, {"key": "setting.is_widget", "operand": false}]},
+    {"keys": ["super+enter"], "command": "cellar", "args": {"action": "run"}, "context": [{"key": "setting.cellar"}, {"key": "setting.is_widget", "operand": false}]},
     {"keys": ["alt+enter"], "command": "cellar", "args": {"action": "run_add"}, "context": [{"key": "setting.cellar"}, {"key": "setting.is_widget", "operand": false}]},
     {"keys": ["super+s"], "command": "cellar", "args": {"action": "save"}, "context": [{"key": "setting.cellar"}, {"key": "setting.is_widget", "operand": false}]},
     {"keys": ["super+shift+s"], "command": "cellar", "args": {"action": "save_as"}, "context": [{"key": "setting.cellar"}, {"key": "setting.is_widget", "operand": false}]},

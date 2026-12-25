@@ -64,7 +64,7 @@ The tables use macOS key names. `Option` is `Alt`. Press keys joined by `+` toge
 | Return to navigation | `Esc` | Editing |
 | Select previous / next cell | `↑` / `↓` or `K` / `J` | Navigation |
 | Jump to previous / next cell | `Ctrl+Option+↑` / `Ctrl+Option+↓` | Either |
-| Run in place | `Ctrl+Enter` | Either |
+| Run in place | `Cmd+Enter` (macOS) or `Ctrl+Enter` | Either |
 | Run and advance | `Shift+Enter` | Either |
 | Run and insert below | `Option+Enter` | Either |
 | Run all | `Shift+Option+Enter` | Either |
