@@ -211,7 +211,7 @@ def refresh_scheme(doc):
     if name == "auto":
         name = doc.scheme_key[2] or ""
     style = view.style()
-    doc.source_bg = doc.canvas = style["background"]
+    doc.canvas = style["background"]
     doc.marker_color = style["foreground"]
     doc.scheme_files = ()
     doc.table_images.clear()
@@ -220,7 +220,7 @@ def refresh_scheme(doc):
         scheme = code_scheme(name, source, canvas, stripe)
         if scheme:
             doc.scheme_files = write_schemes(scheme, name)
-            doc.source_bg, doc.canvas = source, canvas
+            doc.canvas = canvas
             doc.marker_color = stripe
             apply_scheme(view)
             # New resources may take a moment to enter Sublime's package index.
@@ -269,9 +269,8 @@ def code_scheme(name, source, bg, stripe):
         line_diff_modified=stripe,
         fold_marker=source,
     )
-    scheme["rules"].append(
-        dict(scope="text.cellar source.python", background=source)
-    )
+    # Sublime paints the gaps around inline phantoms with the view background.
+    # A separate Python fill would expose those gaps as stripes inside the frame.
     return scheme
 
 
@@ -333,7 +332,7 @@ def solid_image(width, height, fill, border=None):
     )
 
 
-def execution_badge(cell, background, running=False, queued=False, failed=False):
+def execution_badge(cell, running=False, queued=False, failed=False):
     count = cell.get("execution_count")
     outputs = cell.get("outputs", [])
     number = str(count) if isinstance(count, int) else "–"
@@ -350,7 +349,7 @@ def execution_badge(cell, background, running=False, queued=False, failed=False)
         label = "[–] Saved output"
     else:
         label = "[&nbsp;]"
-    return f'<body style="background-color:{background};margin:0;padding:0;font-size:0.78rem;color:{color}">{label}</body>'
+    return f'<body style="margin:0;padding:0;font-size:0.78rem;color:{color}">{label}</body>'
 
 
 class Notebook:
@@ -690,21 +689,21 @@ class Notebook:
             self.markdown_previews = {k: self.markdown_previews[k] for k in previews}
 
         pad = f'<body style="margin:0;padding:0 0 0 {inset}px;font-size:1px">&nbsp;</body>'
-        edge = blend(self.canvas, style["foreground"], 0.125)
+        edge = blend(self.canvas, style["foreground"], 0.18)
         width = max(1, self.metrics[0] - 1)
         # The header fills the invisible language row. Native source stays
         # editable between an inline left stroke and a right annotation.
         frame_width = max(1, self.metrics[0] - INLINE_MARGIN)
         height = max(1, round(v.line_height()))
         stroke = solid_image(1, height, edge)
-        padding = solid_image(CODE_PADDING - INLINE_MARGIN, height, self.source_bg)
+        padding = solid_image(CODE_PADDING - INLINE_MARGIN, height, self.canvas)
         margin = solid_image(SIDE_MARGIN - INLINE_MARGIN - 1, height, self.canvas)
         left_edge = f"<body>{stroke}{padding}</body>"
         right_edge = (
-            f'<body style="background-color:{self.source_bg};margin:0;padding:0">'
+            f'<body style="background-color:{self.canvas};margin:0;padding:0">'
             f'{stroke}{margin}</body>'
         )
-        cap = "<body>" + solid_image(frame_width, height, self.source_bg, edge) + "</body>"
+        cap = "<body>" + solid_image(frame_width, height, self.canvas, edge) + "</body>"
         rule = solid_image(INLINE_MARGIN, 1, self.canvas) + solid_image(frame_width, 1, edge)
         anchors = []
 
@@ -773,7 +772,7 @@ class Notebook:
                 result.append(sublime.Phantom(R(end + 1), left_edge, sublime.LAYOUT_INLINE))
                 anchors.append(R(end + 1))
                 badge = execution_badge(
-                    cell, self.source_bg,
+                    cell,
                     self.running == k, k in self.queued, k in self.failed,
                 )
                 result.append(sublime.Phantom(R(end + 1), badge, sublime.LAYOUT_INLINE))
@@ -857,7 +856,7 @@ class Notebook:
         # Keep decoration regions separate from the source spans and undo history.
         v.add_regions(
             "cellar.right", anchors, flags=sublime.NO_UNDO | sublime.HIDE_ON_MINIMAP,
-            annotations=[right_edge] * len(anchors), annotation_color=self.source_bg,
+            annotations=[right_edge] * len(anchors), annotation_color=self.canvas,
         )
         state = (v.change_count(), metrics, self.canvas, tuple(v.folded_regions()))
         if state != getattr(self, "wrap_state", None):
@@ -868,9 +867,8 @@ class Notebook:
             x, _ = v.text_to_layout(dot_point)
             left = int(width - x - 3 * v.em_width() - SIDE_MARGIN)
             if left >= 0:
-                bg = self.source_bg if self.model.cells[self.active_cell]["cell_type"] == "code" else self.canvas
                 dot = (
-                    f'<body style="background-color:{bg};margin:0;padding-left:{left}px;'
+                    f'<body style="margin:0;padding-left:{left}px;'
                     f'font-size:0.9rem;color:{self.marker_color}">●</body>'
                 )
                 v.add_phantom("cellar.active", R(dot_point), dot, sublime.LAYOUT_INLINE)
