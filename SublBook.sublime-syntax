@@ -1,6 +1,6 @@
 %YAML 1.2
 ---
-name: SublBook Notebook
+name: SublBook
 scope: text.subl_book
 hidden: true
 contexts:
