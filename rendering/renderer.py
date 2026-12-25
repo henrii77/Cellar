@@ -283,6 +283,11 @@ class Renderer:
         top = g.top if head == 0 else 0
         canvas_style = f"background-color:{d.canvas};margin-right:-{INLINE + 1}px"
         width = g.preview_width if plan.preview else g.total
+        if plan.preview:
+            # The canvas image only sets a minimum width. Long paragraphs
+            # must also leave space for the fold marker and caret, otherwise
+            # the entire preview wraps to the next row and loses its inset.
+            canvas_style += f";width:{width}px"
         canvas_width = f'<div style="font-size:1px">{rect(width, 1, d.canvas)}</div>'
 
         def inline(pt, body, click=None):
