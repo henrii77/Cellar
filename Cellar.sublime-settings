@@ -1,7 +1,6 @@
 {
     "keyboard": "jupyter",
     "notebook_gutter": false,
-    "live_resize": false,
     "cell_margin": 24,
     "notebook_top_padding": 24,
     "cell_padding": 16,

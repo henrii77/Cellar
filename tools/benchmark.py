@@ -37,16 +37,10 @@ def benchmark(version):
         if hasattr(doc, "motion"):
             doc.motion.until = clock() + 5
         times = []
-        size = view.viewport_extent()
         for delta in range(20, 181, 20):
-            renderer.measure = lambda width=None, delta=delta: replace(
-                full, width=full.width - delta
-            )
+            renderer.measure = lambda delta=delta: replace(full, width=full.width - delta)
             start = clock()
-            if hasattr(renderer, "resize"):
-                renderer.resize((size[0] - delta, size[1]))
-            else:
-                doc.draw()
+            doc.draw()
             times.append(round(1000 * (clock() - start), 2))
         print(version, times, "median ms", median(times), "painted", len(renderer.last_painted))
         if hasattr(doc, "motion"):
