@@ -263,6 +263,7 @@ def code_scheme(name, source, bg, stripe):
         return
     scheme["globals"].update(
         background=source,
+        rulers=bg,
         # Match the output panels and gaps between cells.
         gutter=bg,
         line_highlight=blend(bg, source, 0.45),
@@ -626,12 +627,18 @@ class Notebook:
             self.schedule()
 
     def layout_metrics(self):
-        # Automatic wrapping reserves a caret column after an inline phantom
-        # on a text row. Use that same limit for headers and outputs.
         v = self.view
-        em = v.em_width()
-        reserve = 2 * INLINE_MARGIN + math.ceil(em) + 1
-        return max(1, int(v.viewport_extent()[0]) - reserve), v.line_height(), em
+        # The leading inline inset is scrolled off the left of the canvas.
+        width = max(1, int(v.viewport_extent()[0]) - INLINE_MARGIN)
+        return width, v.line_height(), v.em_width()
+
+    def paint_margin(self):
+        # Inline phantoms must leave room for Sublime's caret. A solid ruler
+        # fills that space through the full viewport without affecting wrapping.
+        width, _, em = self.metrics
+        if em > 0 and self.scheme_files:
+            center = width + INLINE_MARGIN - SIDE_MARGIN / 2
+            self.view.settings().set("rulers", [[center / em, "solid", SIDE_MARGIN]])
 
     def preview_columns(self):
         width, _, em = self.layout_metrics()
@@ -660,7 +667,10 @@ class Notebook:
         style = v.style()
         theme = dict(foreground=style["foreground"], background=self.canvas)
         self.active_cell = self.current()
-        self.metrics = self.layout_metrics()
+        metrics = self.layout_metrics()
+        if metrics != getattr(self, "metrics", None):
+            self.metrics = metrics
+            self.paint_margin()
         output_inset = SIDE_MARGIN + CELL_PADDING + INLINE_MARGIN + 1
         theme["width"] = max(1, self.metrics[0] - SIDE_MARGIN - output_inset - 12)
         columns = self.preview_columns()
@@ -699,7 +709,7 @@ class Notebook:
         outside = solid_image(SIDE_MARGIN, height, self.canvas)
         left_edge = f"<body>{outside}{stroke}{padding}</body>"
         header = solid_image(frame_width, height, self.source_bg, edge)
-        canvas_style = f"background-color:{self.canvas}"
+        canvas_style = f"background-color:{self.canvas};margin-right:-{INLINE_MARGIN + 1}px"
         cap = f'<body style="{canvas_style}">{outside}{header}{outside}</body>'
         canvas_width = f'<div style="font-size:1px">{solid_image(self.metrics[0], 1, self.canvas)}</div>'
         inner_width = solid_image(max(1, frame_width - 2 * CELL_PADDING - 2), 1, self.source_bg)
@@ -740,7 +750,7 @@ class Notebook:
                 panel_phantom(head, MARKDOWN_STYLE + preview + canvas_width, k)
                 folded.append(R(head, end))
                 # The native fold indicator takes two columns on the next row.
-                remaining = max(1, self.metrics[0] - round(2 * v.em_width()))
+                remaining = max(1, self.metrics[0] - round(2 * v.em_width()) - INLINE_MARGIN - 1 - math.ceil(v.em_width()))
                 spacer = solid_image(remaining, height, self.canvas)
                 result.append(sublime.Phantom(R(end), f"<body>{spacer}</body>", sublime.LAYOUT_INLINE))
             if selected and v.settings().get("gutter"):
@@ -862,7 +872,7 @@ class Notebook:
             v.erase_phantoms("cellar.ends")
             v.erase_regions("cellar.right")
             self.pad_markdown_wraps(markdown_lines, output_inset)
-            self.draw_right_edges(source_lines, stroke, outside)
+            self.draw_right_edges(source_lines, stroke)
             self.wrap_state = state
         # Extend the last output's canvas through unused viewport space.
         # A separate block here would reintroduce a gap at its top edge.
@@ -884,13 +894,15 @@ class Notebook:
             return ()
         return tuple(r.b for r in v.sel() if v.line(r.b).empty())
 
-    def draw_right_edges(self, lines, stroke, outside):
+    def draw_right_edges(self, lines, stroke):
         # Measure after placing the left padding and any wrap decorations.
         # Right-aligned annotations tint the scrollbar inset, so use the same
         # inline canvas as headers and outputs wherever it fits.
         v = self.view
-        width, height, _ = self.metrics
+        width, height, em = self.metrics
         right = width - SIDE_MARGIN - 1
+        spare = SIDE_MARGIN - INLINE_MARGIN - 1 - math.ceil(em)
+        outside = solid_image(spare, round(height), self.canvas) if spare > 0 else ""
         carets = set(self.empty_carets)
         fallback = []
         for line in lines:
@@ -898,15 +910,14 @@ class Notebook:
             gap = right - round(v.text_to_layout(end)[0])
             # Both inline edges at one point would put an empty line's
             # insertion caret after the right border.
-            if gap < 0 or end in carets:
+            if gap < 0 or spare < 0 or end in carets:
                 fallback.append(R(end))
                 continue
             content = f'<body style="padding-left:{gap}px">{stroke}{outside}</body>'
             v.add_phantom("cellar.ends", R(end), content, sublime.LAYOUT_INLINE)
         if fallback:
-            inset = int(v.viewport_extent()[0]) - width - 2 * INLINE_MARGIN - 1
-            tail = solid_image(max(1, inset), max(1, round(height)), self.source_bg)
-            annotation = f'<body style="background-color:{self.source_bg}">{stroke}{outside}{tail}</body>'
+            margin = solid_image(SIDE_MARGIN - INLINE_MARGIN - 1, round(height), self.canvas)
+            annotation = f'<body style="background-color:{self.source_bg}">{stroke}{margin}</body>'
             v.add_regions(
                 "cellar.right", fallback, flags=sublime.NO_UNDO | sublime.HIDE_ON_MINIMAP,
                 annotations=[annotation] * len(fallback), annotation_color=self.source_bg,
