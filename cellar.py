@@ -741,11 +741,10 @@ class Notebook:
             active = selected and not v.settings().get("gutter")
             dot = f'<span style="color:{self.marker_color}"> ●</span>' if active else ""
             if k in previews:
+                # Keep the text aligned with source even without the 1px frame.
                 preview = (
-                    f'<div style="margin:0 {SIDE_MARGIN}px;background-color:{self.source_bg};'
-                    f'border:1px solid {edge};padding:{CELL_PADDING}px">'
-                    f'<div class="cellmd" style="padding:0">{previews[k]}</div>'
-                    f'<div style="font-size:1px">{inner_width}</div></div>'
+                    f'<div class="cellmd" style="margin:0 {SIDE_MARGIN}px;'
+                    f'padding:{CELL_PADDING + 1}px">{previews[k]}</div>'
                 )
                 panel_phantom(head, MARKDOWN_STYLE + preview + canvas_width, k)
                 folded.append(R(head, end))
