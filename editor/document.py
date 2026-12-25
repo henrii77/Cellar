@@ -79,6 +79,8 @@ class Notebook:
         v.settings().set("translate_tabs_to_spaces", True)
         v.settings().set("tab_size", 4)
         v.settings().set("word_wrap", True)
+        # Native continuation indentation also shifts the inline cell border.
+        v.settings().set("indent_subsequent_lines", False)
         v.settings().set("wrap_width", 0)
         v.assign_syntax("Packages/SublBook/SublBook.sublime-syntax")
         refresh_scheme(self)
