@@ -32,6 +32,7 @@ PY = ENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 READY = ENV / "cellar-ready-v1"
 BOOKS = {}
 WAITING = []
+SIDE_MARGIN = 24
 SETTING = "Cellar.sublime-settings"
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 R = sublime.Region
@@ -256,8 +257,7 @@ def code_scheme(name, source, bg, stripe):
     else:
         return
     scheme["globals"].update(
-        # Inline spacers and the execution prompt inherit the view background.
-        background=source,
+        background=bg,
         # Match the output panels and gaps between cells.
         gutter=bg,
         line_highlight=blend(bg, source, 0.45),
@@ -320,7 +320,7 @@ def solid_image(width, height, fill):
     )
 
 
-def execution_badge(cell, left, running=False, queued=False, failed=False):
+def execution_badge(cell, left, background, running=False, queued=False, failed=False):
     count = cell.get("execution_count")
     outputs = cell.get("outputs", [])
     number = str(count) if isinstance(count, int) else "–"
@@ -337,7 +337,7 @@ def execution_badge(cell, left, running=False, queued=False, failed=False):
         label = "[–] Saved output"
     else:
         label = "[&nbsp;]"
-    return f'<body style="margin:0;padding:0 0 0 {left}px;font-size:0.78rem;color:{color}">{label}</body>'
+    return f'<body style="background-color:{background};margin:0;padding:0 0 0 {left}px;font-size:0.78rem;color:{color}">{label}</body>'
 
 
 class Notebook:
@@ -378,7 +378,7 @@ class Notebook:
         self.view.settings().set("gutter", gutter)
         self.view.settings().set("mini_diff", gutter and pref("keyboard") == "jupyter")
         self.view.settings().set("fold_buttons", False)
-        self.view.settings().set("margin", 0)
+        self.view.settings().set("margin", SIDE_MARGIN)
 
     def set_notebook_path(self):
         settings = self.view.settings()
@@ -608,8 +608,14 @@ class Notebook:
                 self.align_pending = True
             self.schedule()
 
+    def layout_metrics(self):
+        # Sublime excludes the left margin from viewport_extent, but not the right.
+        v = self.view
+        return max(1, int(v.viewport_extent()[0]) - SIDE_MARGIN), v.line_height(), v.em_width()
+
     def preview_columns(self):
-        return max(1, int((self.view.viewport_extent()[0] - 32) / max(1, self.view.em_width())) - 2)
+        width, _, em = self.layout_metrics()
+        return max(1, int((width - 32) / max(1, em)) - 2)
 
     def draw(self):
         self.redraw = False
@@ -631,13 +637,13 @@ class Notebook:
         style = v.style()
         theme = dict(foreground=style["foreground"], background=self.canvas)
         self.active_cell = self.current()
-        metrics = (int(v.viewport_extent()[0]), v.line_height(), v.em_width())
+        metrics = self.layout_metrics()
         if metrics != getattr(self, "metrics", None):
             # Automatic wrapping reserves a strip for the overlay scrollbar.
             # Match the phantom width in fractional columns, leaving room for the caret.
             width, _, em = metrics
-            if width > 1 and em > 0:
-                v.settings().set("wrap_width", (width - 1.1) / em)
+            if em > 0:
+                v.settings().set("wrap_width", max(1, (width - 1.1) / em))
             self.metrics = metrics
         inset = max(4, round(v.em_width() * 0.6))
         # Sublime adds margins on both sides of each inline phantom.
@@ -670,8 +676,8 @@ class Notebook:
                     )
             self.markdown_previews = {k: self.markdown_previews[k] for k in previews}
 
-        # Inline phantoms supply their own side margins. Keep indentation
-        # visual so the Python source and LSP column offsets stay intact.
+        # Only Markdown needs an inline spacer. In code it would cover the
+        # syntax background with a strip of canvas on each unwrapped line.
         pad = f'<body style="margin:0;padding:0 0 0 {inset}px;font-size:1px">&nbsp;</body>'
         edge = blend(self.canvas, style["foreground"], 0.125)
         width = max(1, self.metrics[0] - 1)
@@ -734,14 +740,14 @@ class Notebook:
                     reference = v.substr(R(0, head)) + "\u2064" + v.substr(R(end + 1, v.size()))
                     v.set_reference_document(reference)
                     self.marker_state = state
-            if (code or markdown) and k not in previews:
+            if markdown and k not in previews:
                 for line in v.lines(R(start, end + 1)):
                     result.append(sublime.Phantom(R(line.begin()), pad, sublime.LAYOUT_INLINE))
-                    if markdown and not line.empty():
+                    if not line.empty():
                         markdown_lines.append((line, pad))
             if code:
                 badge = execution_badge(
-                    cell, output_inset - 4,
+                    cell, output_inset - 4, self.source_bg,
                     self.running == k, k in self.queued, k in self.failed,
                 )
                 result.append(sublime.Phantom(R(end + 1), badge, sublime.LAYOUT_INLINE))
@@ -822,7 +828,7 @@ class Notebook:
         self.cache = {key: self.cache[key] for key in self.visible_keys}
         v.erase_phantoms("cellar.active")
         self.phantoms.update(result)
-        state = (v.change_count(), metrics, self.source_bg, tuple(v.folded_regions()))
+        state = (v.change_count(), metrics, self.canvas, tuple(v.folded_regions()))
         if state != getattr(self, "wrap_state", None):
             self.pad_markdown_wraps(markdown_lines, output_inset)
             self.wrap_state = state
@@ -859,7 +865,7 @@ class Notebook:
                 x, previous_y = v.text_to_layout(start)
                 remaining = width - x
                 if previous_y < y and remaining >= padding:
-                    gap = solid_image(int(remaining) - 11, 1, self.source_bg)
+                    gap = solid_image(int(remaining) - 11, 1, self.canvas)
                     v.add_phantom("cellar.wrap", R(start), "<body>" + gap + "</body>", sublime.LAYOUT_INLINE)
                 v.add_phantom("cellar.wrap", R(start), spacer, sublime.LAYOUT_INLINE)
                 y += height
@@ -1580,11 +1586,7 @@ def refresh_layout():
             ):
                 refresh_scheme(d)
                 d.schedule()
-            if getattr(d, "metrics", None) != (
-                int(v.viewport_extent()[0]),
-                v.line_height(),
-                v.em_width(),
-            ):
+            if getattr(d, "metrics", None) != d.layout_metrics():
                 d.schedule()
     if BOOKS:
         sublime.set_timeout(refresh_layout, 500)
