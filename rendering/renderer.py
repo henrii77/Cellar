@@ -41,11 +41,12 @@ class Renderer:
         v = self.view
         current_fold = max(0, -v.settings().get("margin", -INLINE) - INLINE)
         # Sublime's fold icon changes in discrete steps with the font size.
-        # The folded endpoint gives its actual advance before the preview.
+        # Measure inside the fold. At EOF the endpoint also includes the
+        # inline preview and any filler extending it to the viewport bottom.
         fold_width = 0
         if self.doc.markdown_previews:
-            for _, _, _, end in self.doc.model.parts.selected(self.doc.markdown_previews):
-                fold_width = v.text_to_layout(end + 1)[0]
+            for _, _, start, _ in self.doc.model.parts.selected(self.doc.markdown_previews):
+                fold_width = v.text_to_layout(start)[0]
                 break
         return Layout.measure(
             v.viewport_extent()[0] - INLINE - current_fold,
