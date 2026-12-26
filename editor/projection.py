@@ -4,6 +4,7 @@ import sublime
 import sublime_plugin
 
 from ..core.runtime import COMMAND
+from ..rendering.frames import can_defer_insert
 
 R = sublime.Region
 
@@ -23,7 +24,7 @@ class Changes(sublime_plugin.TextChangeListener):
         if len(changes) == 1 and not doc.invalid and not doc.view.settings().get("mini_diff"):
             change = changes[0]
             if doc.model.edit_source(change.a.pt, change.b.pt, change.str, doc.view.size()):
-                doc.changed(immediate=True)
+                doc.changed(immediate=not can_defer_insert(doc, change))
                 return
         doc.modified()
 

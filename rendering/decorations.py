@@ -67,11 +67,9 @@ class Decorations:
                 else:
                     breaks = cached
                     for offset, gap in breaks:
-                        pt = line.begin() + offset
-                        if gap is not None:
-                            ids.append(self.close_row(pt, gap, stroke, tail))
-                        ids.append(self.view.add_phantom(self.wrap, R(pt), spacer, sublime.LAYOUT_INLINE))
-                if self.valid_wraps(line, breaks, layout):
+                        self.place_wrap(line.begin() + offset, gap, spacer, stroke, tail, ids)
+                complete = cached is not None or all(gap is not None for _, gap in breaks)
+                if complete and self.valid_wraps(line, breaks, layout):
                     self.breaks[row] = breaks
                     break
                 self.breaks.pop(row, None)
@@ -92,9 +90,11 @@ class Decorations:
                 annotation_color=background,
             )
 
-    def close_row(self, point, gap, stroke, tail):
-        body = f'<body style="padding-left:{gap}px">{stroke}{tail}</body>'
-        return self.view.add_phantom(self.wrap, R(point), body, sublime.LAYOUT_INLINE)
+    def place_wrap(self, point, gap, spacer, stroke, tail, ids):
+        if gap is not None:
+            body = f'<body style="padding-left:{gap}px">{stroke}{tail}</body>'
+            ids.append(self.view.add_phantom(self.wrap, R(point), body, sublime.LAYOUT_INLINE))
+        ids.append(self.view.add_phantom(self.wrap, R(point), spacer, sublime.LAYOUT_INLINE))
 
     def valid_wraps(self, line, breaks, layout):
         if not breaks:
@@ -104,7 +104,6 @@ class Decorations:
         return (
             end_y - first_y == len(breaks) * layout.height
             and end_x <= layout.right
-            and all(gap is not None for _, gap in breaks)
         )
 
     def wrap_rows(self, line, layout, spacer, stroke, tail, ids, reserve):
@@ -137,17 +136,13 @@ class Decorations:
             while True:
                 x, previous_y = v.text_to_layout(start)
                 gap = round(right - x) if previous_y < y and x <= right else None
-                border = self.close_row(start, gap, stroke, tail) if gap is not None else None
-                inset = v.add_phantom(self.wrap, R(start), spacer, sublime.LAYOUT_INLINE)
+                checkpoint = len(ids)
+                self.place_wrap(start, gap, spacer, stroke, tail, ids)
                 if v.text_to_layout(start + 1)[1] <= y or start <= minimum:
                     break
-                v.erase_phantom_by_id(inset)
-                if border is not None:
-                    v.erase_phantom_by_id(border)
+                while len(ids) > checkpoint:
+                    v.erase_phantom_by_id(ids.pop())
                 start -= 1
-            if border is not None:
-                ids.append(border)
-            ids.append(inset)
             point = start
             yield start - line.begin(), gap
             y += height

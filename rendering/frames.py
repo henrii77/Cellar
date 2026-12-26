@@ -35,3 +35,15 @@ def visible_range(parts, start, end, overscan=2):
     return range(
         max(0, locate(start) - overscan), min(len(parts), locate(end) + overscan + 1)
     )
+
+
+def can_defer_insert(doc, change):
+    # Native annotations track ordinary typing. A new row or a moved
+    # continuation spacer must be painted before Sublime presents the edit.
+    layout = doc.renderer.layout
+    if not layout or change.a.pt != change.b.pt or "\n" in change.str:
+        return False
+    view = doc.view
+    line = view.line(change.a.pt)
+    x, y = view.text_to_layout(line.end())
+    return x <= layout.right - layout.padding and y == view.text_to_layout(line.begin())[1]
