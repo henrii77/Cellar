@@ -55,14 +55,31 @@ class Decorations:
         for row, line in enumerate(lines):
             if line.empty() or (moving and line.size() < layout.columns):
                 continue
-            if row not in self.breaks:
-                self.breaks[row] = list(self.wrap_rows(line, layout, spacer, stroke, tail))
-            else:
-                for offset, gap in self.breaks[row]:
-                    pt = line.begin() + offset
-                    if gap is not None:
-                        self.close_row(pt, gap, stroke, tail)
-                    self.view.add_phantom(self.wrap, R(pt), spacer, sublime.LAYOUT_INLINE)
+            cached = self.breaks.get(row)
+            if cached == []:
+                continue
+            ids = []
+            # A later spacer can move an earlier break on a long URL.
+            # Check the finished line, including when replaying cached breaks.
+            for reserve in (0, layout.em, 2 * layout.em):
+                if cached is None:
+                    breaks = list(self.wrap_rows(line, layout, spacer, stroke, tail, ids, reserve))
+                else:
+                    breaks = cached
+                    for offset, gap in breaks:
+                        pt = line.begin() + offset
+                        if gap is not None:
+                            ids.append(self.close_row(pt, gap, stroke, tail))
+                        ids.append(self.view.add_phantom(self.wrap, R(pt), spacer, sublime.LAYOUT_INLINE))
+                if self.valid_wraps(line, breaks, layout):
+                    self.breaks[row] = breaks
+                    break
+                self.breaks.pop(row, None)
+                cached = None
+                if reserve < 2 * layout.em:
+                    for phantom in ids:
+                        self.view.erase_phantom_by_id(phantom)
+                    ids.clear()
         if anchors:
             margin = rect(layout.margin - INLINE - 1, layout.height, color)
             background = self.view.style()["background"]
@@ -77,9 +94,20 @@ class Decorations:
 
     def close_row(self, point, gap, stroke, tail):
         body = f'<body style="padding-left:{gap}px">{stroke}{tail}</body>'
-        self.view.add_phantom(self.wrap, R(point), body, sublime.LAYOUT_INLINE)
+        return self.view.add_phantom(self.wrap, R(point), body, sublime.LAYOUT_INLINE)
 
-    def wrap_rows(self, line, layout, spacer, stroke, tail):
+    def valid_wraps(self, line, breaks, layout):
+        if not breaks:
+            return True
+        end_x, end_y = self.view.text_to_layout(line.end())
+        first_y = self.view.text_to_layout(line.begin())[1]
+        return (
+            end_y - first_y == len(breaks) * layout.height
+            and end_x <= layout.right
+            and all(gap is not None for _, gap in breaks)
+        )
+
+    def wrap_rows(self, line, layout, spacer, stroke, tail, ids, reserve):
         v = self.view
         height, em, right = layout.height, layout.em, layout.right
         if layout.inner < 2 * em:
@@ -87,7 +115,7 @@ class Decorations:
         point = line.begin()
         y = v.text_to_layout(point)[1] + height
         # A spacer changes the next wrap, so measure rows in display order.
-        limit_x = right - layout.padding
+        limit_x = right - layout.padding - reserve
         while True:
             end_x, end_y = v.text_to_layout(line.end())
             if end_y < y and end_x <= limit_x:
@@ -103,13 +131,25 @@ class Decorations:
                     start = wrap_position(prefix, limit)
             if not point < start < line.end():
                 break
-            x, previous_y = v.text_to_layout(start)
+            # On long tokens Sublime can wrap the spacer onto a row of
+            # its own. Retry one character earlier before caching the break.
+            minimum = max(point + 1, start - 4)
+            while True:
+                x, previous_y = v.text_to_layout(start)
+                gap = round(right - x) if previous_y < y and x <= right else None
+                border = self.close_row(start, gap, stroke, tail) if gap is not None else None
+                inset = v.add_phantom(self.wrap, R(start), spacer, sublime.LAYOUT_INLINE)
+                if v.text_to_layout(start + 1)[1] <= y or start <= minimum:
+                    break
+                v.erase_phantom_by_id(inset)
+                if border is not None:
+                    v.erase_phantom_by_id(border)
+                start -= 1
+            if border is not None:
+                ids.append(border)
+            ids.append(inset)
             point = start
-            gap = round(right - x) if previous_y < y and x <= right else None
-            if gap is not None:
-                self.close_row(start, gap, stroke, tail)
             yield start - line.begin(), gap
-            v.add_phantom(self.wrap, R(start), spacer, sublime.LAYOUT_INLINE)
             y += height
 
     def fill_viewport(self, footer_point):
