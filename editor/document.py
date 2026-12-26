@@ -139,12 +139,17 @@ class Notebook:
         if self.muting:
             return
         self.sync()
-        self.changed()
+        self.changed(immediate=True)
 
-    def changed(self):
+    def changed(self, *, immediate=False):
         self.revision += 1
-        self.status()
-        self.schedule()
+        if immediate:
+            # A stale end-of-line border can wrap onto an extra row for one
+            # frame. Fit it to the edited text before Sublime presents the row.
+            self.draw()
+        else:
+            self.status()
+            self.schedule()
         revision = self.revision
         sublime.set_timeout(
             lambda: (

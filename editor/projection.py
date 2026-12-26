@@ -23,7 +23,7 @@ class Changes(sublime_plugin.TextChangeListener):
         if len(changes) == 1 and not doc.invalid and not doc.view.settings().get("mini_diff"):
             change = changes[0]
             if doc.model.edit_source(change.a.pt, change.b.pt, change.str, doc.view.size()):
-                doc.changed()
+                doc.changed(immediate=True)
                 return
         doc.modified()
 
