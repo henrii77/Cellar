@@ -13,7 +13,6 @@ class CellPlan:
     folded: bool
     count: object
     execution: tuple
-    annotation_ends: tuple
     last: bool
     output_revision: int
 

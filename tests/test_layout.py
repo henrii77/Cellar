@@ -83,7 +83,6 @@ class Invalidation(unittest.TestCase):
                 False,
                 None,
                 (False, False, False),
-                (),
                 key == "c",
                 0,
             )

@@ -18,7 +18,6 @@ class Decorations:
         self.name = "subl_book.paint." + key
         self.panels = sublime.PhantomSet(view, self.name)
         self.wrap = self.name + ".wrap"
-        self.ends = self.name + ".ends"
         self.base = []
         self.geometry = None
         self.breaks = {}
@@ -26,7 +25,6 @@ class Decorations:
 
     def reset(self):
         self.view.erase_phantoms(self.wrap)
-        self.view.erase_phantoms(self.ends)
         self.view.erase_regions(self.name)
         self.view.erase_regions(self.name + ".fold")
 
@@ -34,9 +32,7 @@ class Decorations:
         self.reset()
         self.panels.update([])
 
-    def paint(
-        self, layout, panels, lines, spacer, stroke, color, annotation_ends, fold, geometry, moving
-    ):
+    def paint(self, layout, panels, lines, spacer, stroke, color, fold, geometry, moving):
         self.reset()
         if geometry != self.geometry:
             self.geometry = geometry
@@ -53,42 +49,35 @@ class Decorations:
             )
             return
         tail = rect(layout.tail, layout.height, color)
-        fallback = []
+        # Sublime groups annotations on the last visual row of each line.
+        # Only earlier rows need inline borders and continuation spacers.
+        anchors = [R(line.end()) for line in lines]
         for row, line in enumerate(lines):
-            if moving and line.size() < layout.columns:
-                # Keep continuation margins for long lines during a drag.
-                fallback.append(R(line.end()))
+            if line.empty() or (moving and line.size() < layout.columns):
                 continue
-            if not line.empty():
-                if row not in self.breaks:
-                    self.breaks[row] = list(self.wrap_rows(line, layout, spacer, stroke, tail))
-                else:
-                    for offset, gap in self.breaks[row]:
-                        pt = line.begin() + offset
-                        if gap is not None:
-                            self.close_row(self.wrap, pt, gap, stroke, tail)
-                        self.view.add_phantom(self.wrap, R(pt), spacer, sublime.LAYOUT_INLINE)
-            end = line.end()
-            gap = layout.right - round(self.view.text_to_layout(end)[0])
-            if gap < 0 or layout.tail < 0 or end in annotation_ends:
-                fallback.append(R(end))
+            if row not in self.breaks:
+                self.breaks[row] = list(self.wrap_rows(line, layout, spacer, stroke, tail))
             else:
-                self.close_row(self.ends, end, gap, stroke, tail)
-        if fallback:
+                for offset, gap in self.breaks[row]:
+                    pt = line.begin() + offset
+                    if gap is not None:
+                        self.close_row(pt, gap, stroke, tail)
+                    self.view.add_phantom(self.wrap, R(pt), spacer, sublime.LAYOUT_INLINE)
+        if anchors:
             margin = rect(layout.margin - INLINE - 1, layout.height, color)
             background = self.view.style()["background"]
             annotation = f'<body style="background-color:{background}">{stroke}{margin}</body>'
             self.view.add_regions(
                 self.name,
-                fallback,
+                anchors,
                 flags=sublime.NO_UNDO | sublime.HIDE_ON_MINIMAP,
-                annotations=[annotation] * len(fallback),
+                annotations=[annotation] * len(anchors),
                 annotation_color=background,
             )
 
-    def close_row(self, group, point, gap, stroke, tail):
+    def close_row(self, point, gap, stroke, tail):
         body = f'<body style="padding-left:{gap}px">{stroke}{tail}</body>'
-        self.view.add_phantom(group, R(point), body, sublime.LAYOUT_INLINE)
+        self.view.add_phantom(self.wrap, R(point), body, sublime.LAYOUT_INLINE)
 
     def wrap_rows(self, line, layout, spacer, stroke, tail):
         v = self.view
@@ -98,21 +87,27 @@ class Decorations:
         point = line.begin()
         y = v.text_to_layout(point)[1] + height
         # A spacer changes the next wrap, so measure rows in display order.
-        while y <= v.text_to_layout(line.end())[1]:
-            start = v.layout_to_text((0, y + height / 2))
-            if not point < start < line.end():
+        limit_x = right - layout.padding
+        while True:
+            end_x, end_y = v.text_to_layout(line.end())
+            if end_y < y and end_x <= limit_x:
                 break
-            x, previous_y = v.text_to_layout(start)
-            if x > right and previous_y < y:
-                limit = v.layout_to_text((right - em, y - height / 2))
+            start = v.layout_to_text((0, y + height / 2)) if end_y >= y else line.end()
+            if start == line.end() or v.text_to_layout(start)[0] > limit_x:
+                limit = v.layout_to_text((limit_x, y - height / 2))
+                # layout_to_text rounds to the nearest caret position.
+                if limit > point and v.text_to_layout(limit)[0] > limit_x:
+                    limit -= 1
                 if point < limit < start:
                     prefix = v.substr(R(max(point, limit - 32), limit))
                     start = wrap_position(prefix, limit)
-                    x, previous_y = v.text_to_layout(start)
+            if not point < start < line.end():
+                break
+            x, previous_y = v.text_to_layout(start)
             point = start
             gap = round(right - x) if previous_y < y and x <= right else None
             if gap is not None:
-                self.close_row(self.wrap, start, gap, stroke, tail)
+                self.close_row(start, gap, stroke, tail)
             yield start - line.begin(), gap
             v.add_phantom(self.wrap, R(start), spacer, sublime.LAYOUT_INLINE)
             y += height

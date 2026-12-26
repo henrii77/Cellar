@@ -114,7 +114,6 @@ class Renderer:
                 key in d.folded,
                 cell.get("execution_count"),
                 (session.running == key, key in session.queued, key in session.failed),
-                tuple(pt - start for pt in d.annotation_ends if start <= pt <= end),
                 key == d.model.parts[-1][0],
                 session.revisions[key],
             )
@@ -127,7 +126,6 @@ class Renderer:
             self.clear()
             return
         d.active_cell = d.current()
-        d.annotation_ends = d.border_annotation_ends()
         self.sync_folds()
         layout = self.measure()
         if layout != self.layout:
@@ -417,7 +415,6 @@ class Renderer:
             spacer,
             stroke,
             d.canvas,
-            set(d.annotation_ends),
             fold,
             (
                 g,

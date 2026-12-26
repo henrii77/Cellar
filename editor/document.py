@@ -144,8 +144,7 @@ class Notebook:
     def changed(self, *, immediate=False):
         self.revision += 1
         if immediate:
-            # A stale end-of-line border can wrap onto an extra row for one
-            # frame. Fit it to the edited text before Sublime presents the row.
+            # Reposition continuation spacers before Sublime displays the edit.
             self.draw()
         else:
             self.status()
@@ -211,18 +210,6 @@ class Notebook:
                 self.focus(key, scroll=False)
                 self.align_pending = True
             self.schedule()
-
-    def border_annotation_ends(self):
-        v = self.view
-        # Selecting a newline also highlights the inline spacer preceding it.
-        # Draw those borders as annotations, just like blank lines with a caret.
-        ends = []
-        for region in v.sel():
-            if not region.empty():
-                ends.extend(line.b for line in v.lines(region) if line.b < region.end())
-            if not v.is_read_only() and v.line(region.b).empty():
-                ends.append(region.b)
-        return tuple(ends)
 
     def copy(self, key, i):
         outputs = self.model.cells[key].get("outputs", [])

@@ -105,9 +105,7 @@ class SublBookEvents(sublime_plugin.EventListener):
                     v.sel().add(R(target))
                     d.schedule()
                     return
-            if d.current() != d.active_cell or d.border_annotation_ends() != getattr(
-                d, "annotation_ends", ()
-            ):
+            if d.current() != d.active_cell:
                 d.schedule()
 
     def on_post_text_command(self, v, command, args):
