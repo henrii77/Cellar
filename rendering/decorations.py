@@ -34,7 +34,9 @@ class Decorations:
         self.reset()
         self.panels.update([])
 
-    def paint(self, layout, panels, lines, spacer, stroke, color, carets, fold, geometry, moving):
+    def paint(
+        self, layout, panels, lines, spacer, stroke, color, annotation_ends, fold, geometry, moving
+    ):
         self.reset()
         if geometry != self.geometry:
             self.geometry = geometry
@@ -68,7 +70,7 @@ class Decorations:
                         self.view.add_phantom(self.wrap, R(pt), spacer, sublime.LAYOUT_INLINE)
             end = line.end()
             gap = layout.right - round(self.view.text_to_layout(end)[0])
-            if gap < 0 or layout.tail < 0 or end in carets:
+            if gap < 0 or layout.tail < 0 or end in annotation_ends:
                 fallback.append(R(end))
             else:
                 self.close_row(self.ends, end, gap, stroke, tail)

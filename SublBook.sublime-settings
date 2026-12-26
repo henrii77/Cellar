@@ -19,6 +19,7 @@
         "sublbook"
     ],
     "disabled_capabilities": {
+        "codeActionProvider": true,
         "documentFormattingProvider": true,
         "documentRangeFormattingProvider": true,
         "documentOnTypeFormattingProvider": true

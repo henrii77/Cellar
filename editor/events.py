@@ -75,6 +75,13 @@ class SublBookEvents(sublime_plugin.EventListener):
         self.hide_vintage_status(v)
         d = BOOKS.get(v.id())
         if d and not d.muting and hasattr(d, "active_cell"):
+            # The anchor stays in the starting cell even on a backwards drag.
+            if len(v.sel()) == 1 and not d.invalid and not v.sel()[0].empty():
+                region = v.sel()[0]
+                a, b = d.model.clamp_selection(region.a, region.b)
+                if (a, b) != (region.a, region.b):
+                    v.sel().clear()
+                    v.sel().add(R(a, b))
             # Skip cell padding during single-caret navigation.
             if len(v.sel()) == 1 and v.sel()[0].empty() and not d.invalid:
                 pt = v.sel()[0].b
@@ -98,8 +105,8 @@ class SublBookEvents(sublime_plugin.EventListener):
                     v.sel().add(R(target))
                     d.schedule()
                     return
-            if d.current() != d.active_cell or d.empty_line_carets() != getattr(
-                d, "empty_carets", ()
+            if d.current() != d.active_cell or d.border_annotation_ends() != getattr(
+                d, "annotation_ends", ()
             ):
                 d.schedule()
 
@@ -109,6 +116,8 @@ class SublBookEvents(sublime_plugin.EventListener):
 
     def on_text_command(self, v, command, args):
         doc = BOOKS.get(v.id())
+        if doc and command == "select_all" and not doc.invalid and not doc.muting:
+            return (COMMAND, {"action": "select_cell_source"})
         if doc and command in (
             "revert_hunk",
             "toggle_inline_diff",

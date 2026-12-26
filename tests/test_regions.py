@@ -17,6 +17,16 @@ class RegionProjection(unittest.TestCase):
         self.body = self.model.compose(self.model.keys())
         self.spans = [(h, e + 1, k) for k, h, _, e in self.model.parts]
 
+    def test_selection_stays_in_anchor_cell(self):
+        clamp = self.model.clamp_selection
+        for _, head, start, end in self.model.parts:
+            anchor = (start + end) // 2
+            self.assertEqual(clamp(anchor, 0), (anchor, start))
+            self.assertEqual(clamp(anchor, len(self.body)), (anchor, end))
+            self.assertEqual(clamp(head, end + 1), (start, end))
+            self.assertEqual(clamp(end, start), (end, start))
+            self.assertEqual(clamp(start, anchor), (start, anchor))
+
     def test_round_trip(self):
         self.assertNotIn("# %%", self.body)
         self.model.read(self.body, reversed(self.spans))

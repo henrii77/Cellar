@@ -212,11 +212,17 @@ class Notebook:
                 self.align_pending = True
             self.schedule()
 
-    def empty_line_carets(self):
+    def border_annotation_ends(self):
         v = self.view
-        if v.is_read_only():
-            return ()
-        return tuple(r.b for r in v.sel() if v.line(r.b).empty())
+        # Selecting a newline also highlights the inline spacer preceding it.
+        # Draw those borders as annotations, just like blank lines with a caret.
+        ends = []
+        for region in v.sel():
+            if not region.empty():
+                ends.extend(line.b for line in v.lines(region) if line.b < region.end())
+            if not v.is_read_only() and v.line(region.b).empty():
+                ends.append(region.b)
+        return tuple(ends)
 
     def copy(self, key, i):
         outputs = self.model.cells[key].get("outputs", [])
@@ -265,6 +271,13 @@ class Notebook:
 
     def action(self, action, key=None):
         if action == "noop":
+            return
+        if action == "select_cell_source":
+            key = self.current()
+            self.edit_markdown(key)
+            _, _, start, end = self.model.parts[self.model.parts.indices[key]]
+            self.view.sel().clear()
+            self.view.sel().add(R(start, end))
             return
         if action == "helper":
             self.finish_execution()
